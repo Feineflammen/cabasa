@@ -17,6 +17,7 @@ struct Audio {
     std::atomic<float> ax{0}, ay{0}, az{0}, gy{0}, pressure{.3f}, sensitivity{1}, volume{.7f}, strike{0};
     std::atomic<int64_t> accelTime{0}, gyroTime{0};
     std::atomic<int> error{0}, peakPermille{0}, lastLoad{0}, maxLoad{0}, bufferFrames{0};
+    std::atomic<float> meterScrape{0}, meterSlap{0}, meterOut{0}, meterTwist{0}, meterAccel{0};
     int channels = 2, rate = 48000, burst = 0, maxFrames = 0, lastXRuns = 0;
 
     static aaudio_data_callback_result_t callback(AAudioStream* stream, void* user, void* data, int32_t frames) {
@@ -44,6 +45,13 @@ struct Audio {
         s.dsp.render(out, frames, s.channels, m);
         float peak = 0; for (int i = 0; i < frames * s.channels; ++i) peak = std::max(peak, std::abs(out[i]));
         s.peakPermille.store(int(1000 * peak), std::memory_order_relaxed);
+        // Curves on screen: maxima since the UI last read them.
+        float scrape = 0, slap = 0; s.dsp.takeMeters(scrape, slap);
+        const auto used = MobileDsp::controls(m);
+        const float accel = std::sqrt(used.ax * used.ax + used.ay * used.ay + used.az * used.az);
+        auto raise = [](std::atomic<float>& a, float v) { if (v > a.load(std::memory_order_relaxed)) a.store(v, std::memory_order_relaxed); };
+        raise(s.meterScrape, scrape); raise(s.meterSlap, slap); raise(s.meterOut, peak); raise(s.meterAccel, accel);
+        if (std::abs(used.twist) > std::abs(s.meterTwist.load(std::memory_order_relaxed))) s.meterTwist.store(used.twist, std::memory_order_relaxed);
         const double elapsed = std::chrono::duration<double>(Clock::now() - t).count();
         const int load = frames > 0 ? int(100 * elapsed * s.rate / frames) : 0;
         s.lastLoad.store(load, std::memory_order_relaxed);
@@ -104,4 +112,10 @@ extern "C" JNIEXPORT jintArray JNICALL Java_de_cabasa_mobile_MainActivity_native
         v[4] = p->peakPermille.load(); v[5] = p->maxLoad.exchange(0); v[6] = p->rate > 0 ? p->bufferFrames.load() * 1000 / p->rate : 0;
     }
     auto a = env->NewIntArray(7); if (a) env->SetIntArrayRegion(a, 0, 7, v); return a;
+}
+// [scrape, slap, output peak, twist used by the engine (rad/s), acceleration used (m/s^2)], maxima since last call
+extern "C" JNIEXPORT jfloatArray JNICALL Java_de_cabasa_mobile_MainActivity_nativeMeters(JNIEnv* env, jclass, jlong h) {
+    jfloat v[5] = {0, 0, 0, 0, 0};
+    if (auto* p = ptr(h)) { v[0] = p->meterScrape.exchange(0); v[1] = p->meterSlap.exchange(0); v[2] = p->meterOut.exchange(0); v[3] = p->meterTwist.exchange(0); v[4] = p->meterAccel.exchange(0); }
+    auto a = env->NewFloatArray(5); if (a) env->SetFloatArrayRegion(a, 0, 5, v); return a;
 }

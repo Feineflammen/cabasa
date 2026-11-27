@@ -1,4 +1,4 @@
-# Cabasa Android 0.5 – lightweight model
+# Cabasa Android 0.6 – lightweight model
 
 A playable cabasa for Android phones. No samples, no network: the sound is computed live from the phone's motion sensors.
 
@@ -10,7 +10,7 @@ A playable cabasa for Android phones. No samples, no network: the sound is compu
 - **The other hand** rests its fingers on the large pad: that is the hand on the bead chain. The chain is held while the cylinder turns underneath it, which gives the full scraping sound. Without fingers on the pad the loose chain mostly turns along and only rustles softly.
 - More fingers / more skin on the pad = firmer grip: shorter, darker, louder scrape. **Griffkraft** scales the grip.
 - **Anschlag** hits the chain. Shaking makes the chain rattle; accelerations below 3 m/s² are ignored (twisting leaks a few m/s² of gravity into Android's linear acceleration, which made a loose chain clack). Fingers may slip for up to 150 ms without releasing the chain.
-- The bottom line shows live twist rate, grip, strongest jolt, CPU load and underruns.
+- The pad draws live curves of the last 4 s: twist and raw sensor jolt (upper band, dead-zone line at 3 m/s²), scrape activity, clack (slap) activity and output peak (lower band). The bottom line shows live twist rate, grip, strongest jolt, CPU load and underruns.
 - Headphones reproduce the high frequencies much better than most phone speakers. Start with a low media volume.
 
 ## Why a new engine

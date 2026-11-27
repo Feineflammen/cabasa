@@ -2,7 +2,6 @@ package de.cabasa.mobile;
 
 import android.app.Activity;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -30,8 +29,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private static native void nativeSettings(long handle, float pressure, float sensitivity, float volume);
     private static native void nativeStrike(long handle, float velocity);
     private static native int[] nativeStats(long handle);
+    private static native float[] nativeMeters(long handle);
 
-    private static final int PAD_IDLE = 0xff24323e, PAD_TOUCH = 0xff3fa796, PAD_OFF = 0xff1d2830;
 
     private SensorManager sensors;
     private Sensor linear, accel, gyro;
@@ -40,8 +39,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private float hand = 0, handStrength = 1f, sensitivity = 1f, volume = .7f, twistNow = 0, twistPeak = 0, accelPeak = 0;
     private final Runnable letGo = () -> { hand = 0; settings(); showPad(); };
     private Button start, hit;
-    private TextView status, meter, pad;
-    private GradientDrawable padShape;
+    private TextView status, meter;
+    private PlayPad pad;
+    private float joltFrame = 0;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable monitor = new Runnable() { public void run() {
         if (handle != 0) {
@@ -52,6 +52,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
             twistPeak = 0; accelPeak = 0;
         }
         handler.postDelayed(this, 300);
+    }};
+    // 30 frames per second: feed the curves in the pad.
+    private final Runnable curves = new Runnable() { public void run() {
+        if (handle != 0) { float[] m = nativeMeters(handle); pad.push(m[3], joltFrame, m[0], m[1], m[2]); joltFrame = 0; }
+        handler.postDelayed(this, 33);
     }};
 
     private int dp(float value) { return (int) (value * getResources().getDisplayMetrics().density + .5f); }
@@ -92,9 +97,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.addView(top, wide());
 
         // The hand on the chain: takes all remaining height.
-        pad = text("", 18); pad.setGravity(Gravity.CENTER); pad.setPadding(dp(24), dp(24), dp(24), dp(24));
-        padShape = new GradientDrawable(); padShape.setCornerRadius(dp(28)); padShape.setColor(PAD_OFF); padShape.setStroke(dp(2), PAD_TOUCH);
-        pad.setBackground(padShape);
+        pad = new PlayPad(this);
         LinearLayout.LayoutParams padLayout = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
         padLayout.setMargins(0, dp(12), 0, dp(12));
         root.addView(pad, padLayout);
@@ -108,7 +111,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         slider(root, "Lautstärke", 100, 70, p -> volume = p / 100f);
         meter = text("", 12); meter.setTextColor(0xffa9b7c2); root.addView(meter, wide());
 
-        setContentView(root); showPad(); handler.post(monitor);
+        setContentView(root); showPad(); handler.post(monitor); handler.post(curves);
     }
 
     // Fingers on the pad = hand on the chain. One finger holds lightly,
@@ -136,17 +139,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (hand != before) { settings(); showPad(); }
     }
 
-    private void showPad() {
-        if (handle == 0) { padShape.setColor(PAD_OFF); pad.setText("HAND AUF DIE KETTE\n\nErst oben auf Start tippen."); return; }
-        padShape.setColor(hand > 0 ? blend(PAD_IDLE, PAD_TOUCH, .35f + .65f * hand) : PAD_IDLE);
-        pad.setText(hand > 0 ? "Kette gehalten · " + Math.round(100 * Math.min(1f, hand * handStrength)) + " %\n\nJetzt das Handy um die lange Achse hin und her drehen."
-                : "HAND AUF DIE KETTE\n\nFinger hier auflegen und das Handy um die lange Achse hin und her drehen.\n\nMehr Finger = fester greifen.");
-    }
-
-    private static int blend(int a, int b, float t) {
-        int r = (int) (((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t), g = (int) (((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t), bl = (int) ((a & 255) * (1 - t) + (b & 255) * t);
-        return 0xff000000 | (r << 16) | (g << 8) | bl;
-    }
+    private void showPad() { pad.setRunning(handle != 0); pad.setGrip(handle != 0 ? Math.min(1f, hand * handStrength) : 0); }
 
     private void settings() { if (handle != 0) nativeSettings(handle, Math.min(1f, hand * handStrength), sensitivity, volume); }
 
@@ -170,19 +163,19 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     @Override protected void onPause() { super.onPause(); if (handle != 0) stop(); }
-    @Override protected void onDestroy() { handler.removeCallbacks(monitor); if (handle != 0) stop(); super.onDestroy(); }
+    @Override protected void onDestroy() { handler.removeCallbacks(monitor); handler.removeCallbacks(curves); if (handle != 0) stop(); super.onDestroy(); }
 
     @Override public void onSensorChanged(SensorEvent e) {
         if (handle == 0) return; float[] a = e.values;
         if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE) { nativeGyro(handle, a[1]); twistNow = a[1]; twistPeak = Math.max(twistPeak, Math.abs(a[1])); return; }
-        if (e.sensor.getType() == Sensor.TYPE_LINEAR_ACCELERATION) { nativeAcceleration(handle, a[0], a[1], a[2]); accelPeak = Math.max(accelPeak, (float) Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])); return; }
+        if (e.sensor.getType() == Sensor.TYPE_LINEAR_ACCELERATION) { nativeAcceleration(handle, a[0], a[1], a[2]); float j = (float) Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); accelPeak = Math.max(accelPeak, j); joltFrame = Math.max(joltFrame, j); return; }
         if (e.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
             if (lastAccelTime == 0 || e.timestamp - lastAccelTime > 500000000L) { System.arraycopy(a, 0, gravity, 0, 3); lastAccelTime = e.timestamp; nativeAcceleration(handle, 0, 0, 0); return; }
             double dt = Math.max(0, (e.timestamp - lastAccelTime) * 1e-9); lastAccelTime = e.timestamp;
             float k = (float) Math.exp(-dt / .25);
             for (int i = 0; i < 3; ++i) gravity[i] = k * gravity[i] + (1 - k) * a[i];
             float x = a[0] - gravity[0], y = a[1] - gravity[1], z = a[2] - gravity[2];
-            nativeAcceleration(handle, x, y, z); accelPeak = Math.max(accelPeak, (float) Math.sqrt(x * x + y * y + z * z));
+            nativeAcceleration(handle, x, y, z); float j = (float) Math.sqrt(x * x + y * y + z * z); accelPeak = Math.max(accelPeak, j); joltFrame = Math.max(joltFrame, j);
         }
     }
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}

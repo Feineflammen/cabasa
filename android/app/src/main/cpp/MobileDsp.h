@@ -64,6 +64,7 @@ public:
     }
 
     bool idle() const noexcept { return synth.idle(); }
+    void takeMeters(float& scrape, float& slap) noexcept { synth.takeMeters(scrape, slap); }
 
     // Linear up to 0.5, then a soft knee that never exceeds 0.95.
     static float limit(float x) noexcept {

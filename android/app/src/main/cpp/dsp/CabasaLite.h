@@ -100,7 +100,7 @@ public:
         const float omega = smoothed.twist;
         if (std::abs(P - coefPressure) > .002f) updatePressureCoefficients(P);
 
-        float clickL = 0, clickR = 0, impactL = 0, impactR = 0, activity = 0;
+        float clickL = 0, clickR = 0, impactL = 0, impactR = 0, activity = 0, scrapeSum = 0, slapSum = 0;
         for (int i = 0; i < Rings; ++i) {
             Ring& r = rings[i];
             if (kicked) {
@@ -153,6 +153,7 @@ public:
 
             // Click stream of this ring.
             const float amplitude = .8f * r.scrape + 2.2f * r.slap;
+            scrapeSum += .8f * r.scrape; slapSum += 2.2f * r.slap;
             activity += amplitude + std::abs(r.v.x) + std::abs(r.v.y) + std::abs(r.vz);
             if (amplitude < 1e-6f) continue;
             const float density = std::clamp(1200.f + 14000.f * r.scrape + 40000.f * r.slap, 1200.f, .35f * fs);
@@ -191,12 +192,16 @@ public:
             t.air = flush(airCoef * t.air + (1 - airCoef) * bright);
             out[ch] = gain * t.air;
         }
+        meterScrape = std::max(meterScrape, scrapeSum); meterSlap = std::max(meterSlap, slapSum);
         quiet = activity < 2e-4f && std::abs(out[0]) + std::abs(out[1]) < 1e-6f;
         if (quiet) { for (auto& t : tone) t.reset(); for (auto& s : modeState) s = {}; }
         return {out[0], out[1]};
     }
 
     bool idle() const noexcept { return quiet; }
+
+    // Peak scrape and slap activity since the last call (for the on-screen curves).
+    void takeMeters(float& scrape, float& slap) noexcept { scrape = meterScrape; slap = meterSlap; meterScrape = meterSlap = 0; }
 
 private:
     void updatePressureCoefficients(float P) noexcept {
@@ -233,7 +238,7 @@ private:
     std::array<Tone, 2> tone{};
     Inputs smoothed{}; Levels current{};
     float fs = 48000, dt = 1.f / 48000, inputSmooth = 0, controlSmooth = 0, scrapeSmooth = 0;
-    float strikeX = 0, strikeY = 0, strikeZ = 0, coefPressure = -1, slapDecay = 0, airCoef = 0;
+    float strikeX = 0, strikeY = 0, strikeZ = 0, coefPressure = -1, slapDecay = 0, airCoef = 0, meterScrape = 0, meterSlap = 0;
     uint32_t noise = 1; bool ready = false, quiet = false;
 
     static float clean(float x, float limit) noexcept { return std::isfinite(x) ? std::clamp(x, -limit, limit) : 0.f; }
