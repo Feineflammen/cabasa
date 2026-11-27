@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   dsp-smoke-test:
     runs-on: ubuntu-latest
@@ -46,3 +49,19 @@ jobs:
           name: cabasa-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      # Put the APK into the branch itself, so the public repo offers a
+      # direct download link without login. Pushes made with GITHUB_TOKEN
+      # do not start a new workflow run, so this cannot loop.
+      - name: Commit APK to branch
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk apk/cabasa-debug.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/cabasa-debug.apk
+          if git diff --cached --quiet; then echo "APK unchanged"; exit 0; fi
+          git commit -m "Update debug APK [skip ci]"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
