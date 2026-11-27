@@ -4,6 +4,25 @@
 #include <algorithm>
 #include <cmath>
 
+#include <cstdint>
+#if defined(__SSE__) || defined(__x86_64__)
+#include <xmmintrin.h>
+#endif
+// Flush denormals to zero while rendering. Decaying bead spins, resonators and
+// elastic states otherwise sink into the denormal range after strong shaking and
+// make every later block several times slower (measured: 40 % -> 150 % load at rest).
+struct ScopedFlushDenormals {
+#if defined(__aarch64__)
+    uint64_t old=0;
+    ScopedFlushDenormals() noexcept {asm volatile("mrs %0, fpcr":"=r"(old));const uint64_t fz=old|(uint64_t(1)<<24);asm volatile("msr fpcr, %0"::"r"(fz));}
+    ~ScopedFlushDenormals() {asm volatile("msr fpcr, %0"::"r"(old));}
+#elif defined(__SSE__) || defined(__x86_64__)
+    unsigned old=0;
+    ScopedFlushDenormals() noexcept {old=_mm_getcsr();_mm_setcsr(old|0x8040u);}
+    ~ScopedFlushDenormals() {_mm_setcsr(old);}
+#endif
+};
+
 // Android device frame -> instrument frame, long phone axis = cylinder axis.
 struct MobileInput { float ax=0, ay=0, az=0, gyroY=0, pressure=.12f, sensitivity=1.f, volume=6.f; };
 class MobileDsp {
@@ -30,6 +49,7 @@ public:
         return c;
     }
     void render(float* out, int frames, int channels, const MobileInput& m) noexcept {
+        ScopedFlushDenormals noDenormals;
         auto c=controls(m);
         const float target=std::clamp(m.volume,0.f,96.f);
         for(int i=0;i<frames;++i){
