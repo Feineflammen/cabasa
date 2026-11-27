@@ -28,7 +28,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private Sensor linear, accel, gyro;
     private long handle=0, lastAccelTime=0;
     private final float[] gravity=new float[3];
-    private float pressure=.12f,sensitivity=1f,volume=6f;
+    private float pressure=.12f,sensitivity=3f,volume=24f;
     private boolean pressed=false;
     private Button start, grip, hit;
     private TextView status, meter;
@@ -65,9 +65,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         status=text("Offline · Schütteln und um die Längsachse drehen",15);status.setPadding(0,dp(16),0,dp(12));root.addView(status);
         quality=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Live · 120 Kugeln","Studio · 240 Kugeln (experimentell)"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);quality.setAdapter(adapter);root.addView(quality);
         start=new Button(this);start.setText("Audio starten");root.addView(start);start.setOnClickListener(v->{if(handle==0)start();else stop();});
-        slider(root,"Empfindlichkeit (%)",200,100,p->sensitivity=p/100f);
+        slider(root,"Empfindlichkeit (%)",600,300,p->sensitivity=p/100f);
         slider(root,"Handdruck (%)",100,12,p->pressure=p/100f);
-        slider(root,"Ausgangspegel (linear ×)",32,6,p->volume=p);
+        slider(root,"Ausgangspegel (linear ×)",96,24,p->volume=p);
         grip=new Button(this);grip.setText("KETTEN FESTHALTEN");root.addView(grip);grip.setEnabled(false);
         grip.setOnTouchListener((v,event)->{switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:pressed=true;settings();v.setPressed(true);return true;

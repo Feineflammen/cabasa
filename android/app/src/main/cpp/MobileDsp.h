@@ -9,6 +9,7 @@ struct MobileInput { float ax=0, ay=0, az=0, gyroY=0, pressure=.12f, sensitivity
 class MobileDsp {
     std::unique_ptr<percussion::RealtimeCabasa> synth;
     float gain=0, gainSmooth=0;
+    static float limit(float x) noexcept { return .95f*x/std::sqrt(1.f+x*x); }
 public:
     bool prepare(double fs, int rings=2) {
         auto p=std::make_unique<percussion::RealtimeCabasa>();
@@ -30,11 +31,12 @@ public:
     }
     void render(float* out, int frames, int channels, const MobileInput& m) noexcept {
         auto c=controls(m);
-        const float target=std::clamp(m.volume,0.f,32.f);
+        const float target=std::clamp(m.volume,0.f,96.f);
         for(int i=0;i<frames;++i){
             gain+=gainSmooth*(target-gain);
             auto f=synth?synth->process(c):percussion::Stereo{};
-            float l=std::clamp(f.left*gain,-.95f,.95f),r=std::clamp(f.right*gain,-.95f,.95f);
+            // Soft limiter instead of hard clipping: linear for quiet signals, never above 0.95.
+            float l=limit(f.left*gain),r=limit(f.right*gain);
             if(channels==1)out[i]=.5f*(l+r);else {out[2*i]=l;out[2*i+1]=r;}
         }
     }

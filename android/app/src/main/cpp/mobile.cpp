@@ -10,7 +10,7 @@ int64_t nowMs(){return std::chrono::duration_cast<std::chrono::milliseconds>(Clo
 struct Audio {
     AAudioStream* stream=nullptr;
     MobileDsp dsp;
-    std::atomic<float> ax{0},ay{0},az{0},gy{0},pressure{.12f},sensitivity{1},volume{6},strike{0};
+    std::atomic<float> ax{0},ay{0},az{0},gy{0},pressure{.12f},sensitivity{3},volume{24},strike{0};
     std::atomic<int64_t> accelTime{0},gyroTime{0};
     std::atomic<int> error{0}, peakPermille{0}, lastLoad{0};
     int channels=2,rate=48000;
