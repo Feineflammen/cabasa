@@ -18,6 +18,8 @@ jobs:
         run: |
           g++ -std=c++17 -O3 -Wall -Iapp/src/main/cpp tests/smoke.cpp -o smoke
           ./smoke
+          g++ -std=c++17 -O2 -Wall -Iapp/src/main/cpp tests/render_demo.cpp -o render_demo
+          ./render_demo twist /tmp/twist.wav 2
 
   apk:
     runs-on: ubuntu-latest

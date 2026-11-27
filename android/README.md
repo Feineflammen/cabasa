@@ -1,23 +1,48 @@
-# Cabasa Android 0.1
+# Cabasa Android 0.2 – lightweight model
 
-Native Android source prototype using the approved v0.19 representative-ring DSP from the desktop project, with v0.17 calibration B (`calibration=.7`). No samples, network connection, microphone, or PC required at runtime. The five upstream DSP headers are unchanged. Android wrapper adds axis mapping, output gain (default 6x, adjustable 0–32x), a 20 ms gain fade and a safety output clamp. This is a source project, not a built APK.
+A playable cabasa for Android phones. No samples, no network: the sound is computed live from the phone's motion sensors.
 
-## Build
+**Download (debug APK, built by CI):** https://github.com/Feineflammen/cabasa/raw/android-ci/apk/cabasa-debug.apk
 
-- Android Studio, JDK 17, Android SDK platform 35, NDK 27.2.12479018 and CMake 3.22.1 (install using SDK Manager).
-- Android Gradle plugin 8.9.0, Gradle 8.11.1. The ZIP does not include a Gradle wrapper binary. Use Android Studio with a local Gradle 8.11.1 distribution, or install Gradle 8.11.1 and run `gradle wrapper --gradle-version 8.11.1` in the project root, then `./gradlew assembleDebug` (Windows: `gradlew.bat assembleDebug`). Android Studio can also sync and run the app directly once Gradle is configured.
-- Android 9+ (API 28), ARM64 or x86_64. Physical device with accelerometer recommended; gyroscope optional, but required for direct rotation control. USB debugging for installation from Android Studio. The output APK is `app/build/outputs/apk/debug/app-debug.apk` after a successful build.
+## Playing
 
-## Play
+- Hold the phone upright and twist it back and forth around its long axis – the typical cabasa motion (scraping).
+- Shaking makes the chain rattle against the cylinder and the end caps.
+- **Handdruck** (hand pressure): more pressure gives shorter, darker sounds. **Kette festhalten** temporarily sets at least 80 %.
+- **Anschlag** hits the chain.
+- Headphones reproduce the high frequencies much better than most phone speakers. Start with a low media volume.
 
-Start in Live mode (120 simulated spheres, two representative rings; 8 kHz physics). Hold the phone securely and move it sideways or axially. Twist around the phone's long axis to rotate the virtual cylinder. Grip button temporarily increases the pressure to at least 80%. Strike button sends a virtual hit. The Studio mode (240 spheres) is experimental. Change mode while stopped. Begin with low media volume. Wired headphones or suitable speakers reproduce the instrument's high frequencies better than many phone speakers; Bluetooth may add substantial delay.
+## Why a new engine
 
-Sensors request 100 Hz, Android may deliver a different rate. Linear acceleration removes gravity; if unavailable, the accelerometer uses a simple low-pass gravity estimate. Phone X -> cabasa X, phone -Z -> cabasa Y, phone Y -> cabasa Z; gyro Y -> prescribed cylinder angular speed. Full rotating-frame inertial forces and sensor lever-arm correction are not implemented. The motion inputs are latest values per audio callback, with the existing DSP's 2 ms smoothing; no timestamped interpolation or recording. Stale readings expire after 100 ms. Grip is a simulated control, not actual pressure sensing. No background audio; stops on Activity pause. Audio route errors require manual restart.
+Version 0.1 ran a rigid-body simulation of 120–240 individual beads at 8 kHz in the audio callback. On a real phone this cost 50–280 % of the available time per audio block, so the sound broke up exactly while playing. Version 0.2 replaces it with `CabasaLite` (`app/src/main/cpp/dsp/CabasaLite.h`):
 
-AAudio float PCM callback, shared low-latency mode requested, actual output sample rate and 1 or 2 channels accepted. No allocation in callback. DSP allocated on heap before starting stream. Callback load is a single-block timing ratio, not whole-device CPU use. XRuns count is the platform-reported audio stream underrun/overrun counter (a negative value means unavailable/error). No mobile real-time or thermal guarantees. No new NEON implementation: upstream scalar path is used on ARM, subject to compiler auto-vectorization. The desktop performance result does not establish mobile performance. Keep the 600-bead offline reference separate.
+- 10 chain rings with radial and axial play are moved by the phone's acceleration and the hand pressure, hit the cylinder or end caps, and scrape along 72 ridges when the cylinder is twisted. Mechanics run per audio sample (no fixed physics grid, no comb artefacts).
+- Every contact produces a stream of very short clicks (velvet noise) whose density follows the contact activity, shaped by a metallic high-frequency filter and three short shell resonances.
+- When nothing moves and all sounds have decayed, the engine idles and outputs exact silence.
 
-## Tests and limitations
+Measured offline at 48 kHz (`tests/render_demo.cpp`, twist rhythm), compared with a real cabasa recording (Duke Sonic Dictionary, "Cabasa Playing"):
 
-Host C++ smoke test: `c++ -std=c++17 -O3 -ffp-contract=off -Iapp/src/main/cpp tests/smoke.cpp -o smoke && ./smoke`. It verifies axis mapping, calibration B, finite stereo output including a hit, mono output and gain fade. See tests/results.txt. No Android SDK, NDK, Gradle or device was available in the development environment, so the JNI/AAudio bridge, Java UI, Gradle configuration and APK have not been built or run. No mobile timing, latency, battery or subjective sound tests. No audio examples bundled. A first device test should check XRuns, peak callback load, perceived response, volume and thermal behavior. Audio focus and seamless route recovery are not implemented in this prototype.
+| | real cabasa | CabasaLite |
+|---|---|---|
+| spectral centroid | 11.0 kHz | 11.1 kHz |
+| energy 8–16 kHz | 75 % | 69 % |
+| crest factor (10 ms) | 10.9 dB | 11.8 dB |
+| left/right correlation | 0.29 | 0.29 |
+| CPU load (host, one core) | – | 2–3 % playing, ~0 % at rest |
 
-Official references: https://developer.android.com/ndk/guides/audio/aaudio/aaudio ; https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion ; https://developer.android.com/build/releases/agp-8-9-0-release-notes
+The reference values of the real recording come from an earlier analysis; motion, microphone and room differ, so this is a plausibility check, not proof of acoustic equivalence. Parameters are effective values, not measurements of a specific instrument.
+
+## Audio and sensors
+
+AAudio float stream, low-latency shared mode; the buffer grows by one burst after each underrun (max 40 ms). Denormals are flushed to zero in the callback, output passes a soft limiter (linear up to 0.5, never above 0.95). Sensors are requested at 200 Hz and smoothed over 8 ms. Phone X → cylinder X, phone −Z → cylinder Y, phone Y → cylinder axis, gyroscope Y → twist.
+
+The screen shows sample rate, callback load (last and maximum), underruns ("Aussetzer"), buffer and output level.
+
+## Build and test
+
+- CI (`.github/workflows/android.yml`) runs the host smoke test, builds the debug APK and commits it to `apk/cabasa-debug.apk` on the branch.
+- Local: Android Studio with JDK 17, SDK 35, NDK 27.2.12479018, CMake 3.22.1, Gradle 8.11.1.
+- Host smoke test: `c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/smoke.cpp -o smoke && ./smoke`
+- Listening renders: `c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/render_demo.cpp -o render_demo && ./render_demo twist twist.wav`
+
+The debug APK is signed with a fixed, public debug key (`app/debug.keystore`, standard Android debug credentials) so new builds install over old ones. It is not a release key.

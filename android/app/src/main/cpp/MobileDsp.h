@@ -1,63 +1,74 @@
 #pragma once
-#include "dsp/RealtimeCabasa.h"
-#include <memory>
+#include "dsp/CabasaLite.h"
 #include <algorithm>
 #include <cmath>
-
 #include <cstdint>
 #if defined(__SSE__) || defined(__x86_64__)
 #include <xmmintrin.h>
 #endif
-// Flush denormals to zero while rendering. Decaying bead spins, resonators and
-// elastic states otherwise sink into the denormal range after strong shaking and
-// make every later block several times slower (measured: 40 % -> 150 % load at rest).
+
+// Flush denormals to zero while rendering (decaying filter states would
+// otherwise slow the CPU down dramatically on some cores).
 struct ScopedFlushDenormals {
 #if defined(__aarch64__)
-    uint64_t old=0;
-    ScopedFlushDenormals() noexcept {asm volatile("mrs %0, fpcr":"=r"(old));const uint64_t fz=old|(uint64_t(1)<<24);asm volatile("msr fpcr, %0"::"r"(fz));}
-    ~ScopedFlushDenormals() {asm volatile("msr fpcr, %0"::"r"(old));}
+    uint64_t old = 0;
+    ScopedFlushDenormals() noexcept { asm volatile("mrs %0, fpcr" : "=r"(old)); const uint64_t fz = old | (uint64_t(1) << 24); asm volatile("msr fpcr, %0" ::"r"(fz)); }
+    ~ScopedFlushDenormals() { asm volatile("msr fpcr, %0" ::"r"(old)); }
 #elif defined(__SSE__) || defined(__x86_64__)
-    unsigned old=0;
-    ScopedFlushDenormals() noexcept {old=_mm_getcsr();_mm_setcsr(old|0x8040u);}
-    ~ScopedFlushDenormals() {_mm_setcsr(old);}
+    unsigned old = 0;
+    ScopedFlushDenormals() noexcept { old = _mm_getcsr(); _mm_setcsr(old | 0x8040u); }
+    ~ScopedFlushDenormals() { _mm_setcsr(old); }
 #endif
 };
 
-// Android device frame -> instrument frame, long phone axis = cylinder axis.
-struct MobileInput { float ax=0, ay=0, az=0, gyroY=0, pressure=.12f, sensitivity=1.f, volume=6.f; };
+// Phone sensors in device coordinates -> instrument frame.
+// The long phone axis (device Y) is the cylinder axis.
+struct MobileInput { float ax = 0, ay = 0, az = 0, gyroY = 0, pressure = .3f, sensitivity = 1.f, volume = .7f; };
+
 class MobileDsp {
-    std::unique_ptr<percussion::RealtimeCabasa> synth;
-    float gain=0, gainSmooth=0;
-    static float limit(float x) noexcept { return .95f*x/std::sqrt(1.f+x*x); }
 public:
-    bool prepare(double fs, int rings=2) {
-        auto p=std::make_unique<percussion::RealtimeCabasa>();
-        if(!p->prepare(fs,{},rings))return false;
-        synth=std::move(p);gain=0;gainSmooth=1.f-std::exp(-1.f/(float(fs)*.020f));return true;
+    bool prepare(double fs) noexcept { ready = synth.prepare(fs); return ready; }
+
+    void strike(float velocity) noexcept {
+        if (!ready) return;
+        strikes = (strikes + 1) % 8;
+        synth.strike(velocity, 1.9f + .55f * strikes); // vary the hit direction a little
     }
-    void strike(float velocity) noexcept { if(synth)synth->strike(velocity); }
-    static percussion::Controls controls(const MobileInput& m) noexcept {
-        percussion::Controls c;
-        c.calibration=.7f;
-        c.accelerationX=m.ax*m.sensitivity;
-        c.accelerationY=-m.az*m.sensitivity;
-        c.accelerationZ=m.ay*m.sensitivity;
-        // Rotating the phone relative to inertial beads is only an approximation
-        // to the renderer's prescribed rotating-cylinder boundary.
-        c.rotation=m.gyroY*m.sensitivity;
-        c.pressure=m.pressure;
+
+    static cabasa::Controls controls(const MobileInput& m) noexcept {
+        cabasa::Controls c;
+        c.ax = m.ax * m.sensitivity;
+        c.ay = -m.az * m.sensitivity;
+        c.az = m.ay * m.sensitivity;
+        c.twist = m.gyroY * m.sensitivity; // twisting the phone turns the cylinder under the hand
+        c.pressure = m.pressure;
+        c.volume = m.volume;
         return c;
     }
+
     void render(float* out, int frames, int channels, const MobileInput& m) noexcept {
         ScopedFlushDenormals noDenormals;
-        auto c=controls(m);
-        const float target=std::clamp(m.volume,0.f,96.f);
-        for(int i=0;i<frames;++i){
-            gain+=gainSmooth*(target-gain);
-            auto f=synth?synth->process(c):percussion::Stereo{};
-            // Soft limiter instead of hard clipping: linear for quiet signals, never above 0.95.
-            float l=limit(f.left*gain),r=limit(f.right*gain);
-            if(channels==1)out[i]=.5f*(l+r);else {out[2*i]=l;out[2*i+1]=r;}
+        const auto c = controls(m);
+        for (int i = 0; i < frames; ++i) {
+            const auto f = ready ? synth.process(c) : cabasa::Stereo{};
+            const float l = limit(f.left), r = limit(f.right);
+            if (channels == 1) out[i] = .5f * (l + r);
+            else { out[2 * i] = l; out[2 * i + 1] = r; }
         }
     }
+
+    bool idle() const noexcept { return synth.idle(); }
+
+    // Linear up to 0.5, then a soft knee that never exceeds 0.95.
+    static float limit(float x) noexcept {
+        const float a = std::abs(x);
+        if (a <= .5f) return x;
+        const float y = .5f + .45f * std::tanh((a - .5f) / .45f);
+        return x < 0 ? -y : y;
+    }
+
+private:
+    cabasa::CabasaLite synth{};
+    bool ready = false;
+    int strikes = 0;
 };

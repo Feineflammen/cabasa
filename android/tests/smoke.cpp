@@ -1,16 +1,53 @@
+// Host smoke test for the Android DSP layer.
+// Build: c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/smoke.cpp -o smoke && ./smoke
 #include "MobileDsp.h"
-#include <iostream>
-#include <array>
-#include <cassert>
-int main(){
-    MobileDsp d; if(!d.prepare(48000,2))return 1;
-    MobileInput m;m.ax=2;m.ay=3;m.az=4;m.gyroY=5;
-    auto c=MobileDsp::controls(m);
-    if(c.accelerationX!=2||c.accelerationY!=-4||c.accelerationZ!=3||c.rotation!=5||c.calibration!=.7f)return 2;
-    std::array<float,256> out{};double energy=0;float peak=0; int clipped=0;
-    for(int b=0;b<180;++b){float t=b*128.f/48000;m.ax=50*std::sin(t*6.2831853f*5);m.ay=10*std::sin(t*6.2831853f*3);m.gyroY=4*std::sin(t*6.2831853f*4);if(b==60)d.strike(.7f);d.render(out.data(),128,2,m);for(auto x:out){if(!std::isfinite(x)||std::abs(x)>.951f)return 3;if(std::abs(x)>=.95f)++clipped;energy+=x*x;peak=std::max(peak,std::abs(x));}}
-    if(energy<1e-8)return 4;
-    m.volume=0;for(int b=0;b<120;++b)d.render(out.data(),128,1,m);
-    for(int i=0;i<128;++i)if(std::abs(out[i])>1e-5f)return 5;
-    std::cout<<"PASS axis mapping, B calibration, stereo finite output, strike path, mono and gain fade; peak="<<peak<<" clipped="<<clipped<<"\n";
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+static int fail(const char* what) { std::printf("FAIL: %s\n", what); return 1; }
+
+int main() {
+    const int fs = 48000, block = 192;
+    std::vector<float> out(2 * block);
+
+    // 1. Axis mapping.
+    MobileInput m; m.ax = 2; m.ay = 3; m.az = 4; m.gyroY = 5; m.sensitivity = 2;
+    const auto c = MobileDsp::controls(m);
+    if (c.ax != 4 || c.ay != -8 || c.az != 6 || c.twist != 10) return fail("axis mapping");
+
+    // 2. Lying still: exactly silent, and nearly free.
+    MobileDsp d; if (!d.prepare(fs)) return fail("prepare");
+    MobileInput rest; rest.ax = .03f; rest.az = -.02f;
+    for (int b = 0; b < fs / block; ++b) { d.render(out.data(), block, 2, rest); for (float x : out) if (x != 0) return fail("silence at rest"); }
+    if (!d.idle()) return fail("idle at rest");
+
+    // 3. Twisting and shaking: finite, audible, limited; measure load.
+    double energy = 0; float peak = 0; double busy = 0;
+    for (int b = 0; b < 3 * fs / block; ++b) {
+        const float t = float(b * block) / fs;
+        MobileInput p; p.gyroY = 8 * std::sin(6.2831853f * 2.5f * t); p.ax = 12 * std::sin(6.2831853f * 4 * t);
+        if (b == 200) d.strike(.7f);
+        const auto t0 = std::chrono::steady_clock::now();
+        d.render(out.data(), block, 2, p);
+        busy += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        for (float x : out) { if (!std::isfinite(x) || std::abs(x) > .951f) return fail("finite and limited"); energy += x * x; peak = std::max(peak, std::abs(x)); }
+    }
+    const double rms = std::sqrt(energy / (3.0 * fs * 2));
+    if (rms < 1e-3) return fail("audible when played");
+
+    // 4. Strike alone is audible.
+    MobileDsp s; s.prepare(fs); s.strike(.7f); double hitEnergy = 0;
+    for (int b = 0; b < 50; ++b) { s.render(out.data(), block, 2, MobileInput{}); for (float x : out) hitEnergy += x * x; }
+    if (hitEnergy < 1e-3) return fail("strike audible");
+
+    // 5. Volume 0 fades to silence; mono output works.
+    MobileInput mute; mute.gyroY = 8; mute.volume = 0;
+    for (int b = 0; b < 100; ++b) d.render(out.data(), block, 1, mute);
+    for (int i = 0; i < block; ++i) if (std::abs(out[i]) > 1e-5f) return fail("volume fade");
+
+    std::printf("PASS mapping, silence at rest, played output (RMS %.1f dBFS, peak %.2f), strike, volume fade, mono; load %.2f %%\n",
+                20 * std::log10(rms), peak, 100 * busy / 3);
+    return 0;
 }
