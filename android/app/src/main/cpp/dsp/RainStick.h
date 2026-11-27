@@ -1,12 +1,14 @@
 #pragma once
-// RainStick: a 90 cm tube with pins inside and a few hundred pebbles.
+// RainStick: a 90 cm tube with pins inside, filled with small seeds.
 //
-// The pebbles are 64 parcels along the tube, each with its own speed factor
-// (pin density, pebble shape). Gravity along the tube (tilt) plus shaking moves
-// them; the pins slow them to a terminal speed (~15 cm/s at vertical), so
-// turning the tube over gives rain for about 4-8 s that thins out at the end. Every pebble passing a pin is a
-// click, pebbles landing on the pile at the lower end clatter louder. Clicks
-// pass a woody tube filter. A hand on the tube (pressure) damps it.
+// About 1200 seeds in 64 parcels along the tube, each parcel with its own speed
+// factor (pin density, seed shape). Gravity along the tube (tilt) plus shaking
+// moves them; the pins slow them to a terminal speed (~15 cm/s at vertical), so
+// turning the tube over gives rain for about 4-8 s that thins out at the end.
+// Every seed passing a pin is a soft click; at ~20,000 clicks per second they
+// blend into rain instead of single ticks (300 louder pebbles sounded like a
+// Geiger counter). Seeds landing on the pile patter a little. A woody tube
+// filter with a soft top end shapes it; a hand on the tube (pressure) damps it.
 //
 // Uses Controls: ay (linear acceleration along the tube = device Y), gx, gy, gz
 // (gravity reading, device frame), pressure, volume.
@@ -54,8 +56,8 @@ public:
         const float knockNow = knock; knock = 0;
         for (int g = 0; g < Groups; ++g) {
             const float pan = 2.f * g / (Groups - 1) - 1;
-            total += emit(rate[g], .8f * speedLoud, pan, left, right);
-            total += emit(landing[g], .9f, pan, left, right);
+            total += emit(rate[g], .32f * speedLoud, pan, left, right);
+            total += emit(landing[g], .3f, pan, left, right);
         }
         meterA = std::max(meterA, flowMeter); meterB = std::max(meterB, landMeter);
         if (std::abs(along) > std::abs(meterMotion)) meterMotion = along;
@@ -63,7 +65,7 @@ public:
         float body = 0; const float drive = .5f * (left + right) + 1.5f * knockNow;
         for (auto& m : modes) body += m.process(drive);
         body *= .004f;
-        const float gain = 1.1f * level.volume * level.volume * (1 - .3f * P);
+        const float gain = .9f * level.volume * level.volume * (1 - .3f * P);
         float out[2] = {left + body, right + body};
         for (int ch = 0; ch < 2; ++ch) {
             Tone& t = tone[ch];
@@ -86,14 +88,14 @@ private:
     struct Tone { dsp::Biquad highpass, presence; float air = 0; };
     struct Inputs { float ay = 0, gy = 0; };
     struct Levels { float pressure = 0, volume = .7f; };
-    static constexpr float Length = .9f, PinSpacing = .01f, Pebbles = 300.f, TerminalSpeed = .15f;
+    static constexpr float Length = .9f, PinSpacing = .01f, Pebbles = 1200.f, TerminalSpeed = .15f;
 
     // One click per pebble passing a pin; rate in clicks/s, size varies a lot.
     float emit(float clicksPerSecond, float size, float pan, float& left, float& right) noexcept {
         const float chance = std::min(.4f, clicksPerSecond * dt);
         if (chance <= 0 || rng.uniform() >= chance) return chance;
         const uint32_t h = rng.next();
-        const float u = dsp::unit(h), a = size * (.3f + 1.0f * u * u * u * u) * ((h & 1) ? 1.f : -1.f); // a few big pebbles
+        const float u = dsp::unit(h), a = size * (.5f + .5f * u * u) * ((h & 1) ? 1.f : -1.f); // similar small seeds
         const float route = dsp::unit(dsp::hash(h));
         const float l = route < .35f ? (1 - .5f * pan) : (route < .675f ? 1.4f * (1 - .5f * pan) : 0.f);
         const float r = route < .35f ? (1 + .5f * pan) : (route >= .675f ? 1.4f * (1 + .5f * pan) : 0.f);
@@ -116,7 +118,7 @@ private:
         float flowRate = 0, landRate = 0;
         for (int k = 0; k < Parcels; ++k) {
             const int g = std::min(Groups - 1, int(position[k] * Groups));
-            if (jolt > 0) rate[g] += perParcel * 60.f * jolt;
+            if (jolt > 0) rate[g] += perParcel * 25.f * jolt;
             if (speed <= 0) continue;
             const float target = dir > 0 ? 1.f : 0.f;
             if (position[k] == target) continue;           // resting on the pile at the lower end
@@ -126,9 +128,9 @@ private:
             position[k] = lands ? target : next;
             const float clicks = perParcel * v / PinSpacing;
             rate[g] += clicks; flowRate += clicks;
-            if (lands) { const float arrive = perParcel / .03f; landing[g] += arrive; landRate += arrive; } // parcel lands over ~30 ms
+            if (lands) { const float arrive = perParcel / .08f; landing[g] += arrive; landRate += arrive; } // parcel lands over ~80 ms
         }
-        flowMeter = flowRate / 3000.f; landMeter = landRate / 3000.f;
+        flowMeter = flowRate / 12000.f; landMeter = landRate / 12000.f;
     }
 
     // Start with all pebbles resting at the lower end, so starting is silent.
@@ -139,7 +141,7 @@ private:
     }
     void updatePressure(float P) noexcept {
         coefPressure = P;
-        airCoef = std::exp(-6.2831853f * std::min(.45f * fs, 12000.f - 6000.f * P) / fs);
+        airCoef = std::exp(-6.2831853f * std::min(.45f * fs, 9000.f - 4500.f * P) / fs); // soft seeds, no sharp ticks
         for (int m = 0; m < 2; ++m) modes[m].set(fs, modeHz[m], modeTau[m] * (1 - .6f * P));
     }
 

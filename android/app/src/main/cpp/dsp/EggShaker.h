@@ -1,11 +1,14 @@
 #pragma once
-// EggShaker: plastic egg shaker filled with small grains.
+// EggShaker: plastic egg shaker filled with fine granulate.
 //
 // The fill is simulated as four grain clouds inside an ellipsoidal shell
 // (38 x 26 x 26 mm inside). Each cloud is moved by the phone's acceleration and
 // by gravity, hits the shell (dense bursts of grain impacts), rolls along the
 // wall when pressed against it (soft hiss) and rattles gently in flight.
-// Contacts become click streams through a bright plastic-shell filter.
+// Contacts become very dense click streams (thousands of fine grains, no single
+// "balls") through a bright plastic-shell filter. Impact loudness grows with
+// (speed - 0.25 m/s)^1.5, so gentle motions stay soft and hard shakes get loud;
+// slow tilting does not make the grains hiss.
 // A hand cupped around the egg (pressure) damps the shell and the highs.
 //
 // Uses Controls: ax, ay, az (linear acceleration, device frame) and gx, gy, gz
@@ -26,7 +29,7 @@ public:
         inputSmooth = 1 - std::exp(-1 / (fs * .004f));
         controlSmooth = 1 - std::exp(-1 / (fs * .010f));
         rollSmooth = 1 - std::exp(-1 / (fs * .002f));
-        impactDecay = std::exp(-dt / .005f);
+        impactDecay = std::exp(-dt / .012f); // the grains of a cloud arrive spread over ~10-20 ms
         uint32_t seed = 0x51ed27u;
         for (int i = 0; i < Clouds; ++i) {
             Cloud& c = clouds[i]; c = {};
@@ -35,8 +38,8 @@ public:
             c.shrink = .86f + .12f * dsp::unit(dsp::hash(seed + 3)); // grain size: effective room in the shell
             c.drag = .9990f + .0008f * dsp::unit(dsp::hash(seed + 5));
         }
-        for (auto& t : tone) { t.highpass.highpass(fs, 1500.f, .70710678f); t.presence.bandpass(fs, std::min(5200.f, .42f * fs), .9f); t.air = 0; }
-        const float hz[3] = {2600.f, 4400.f, 7200.f}, tau[3] = {.0014f, .0011f, .0008f};
+        for (auto& t : tone) { t.highpass.highpass(fs, 3000.f, .70710678f); t.presence.bandpass(fs, std::min(8000.f, .42f * fs), .8f); t.air = 0; }
+        const float hz[3] = {5800.f, 7900.f, 10400.f}, tau[3] = {.0006f, .0005f, .0004f}; // thin plastic: high, barely ringing
         for (int m = 0; m < 3; ++m) { modeHz[m] = hz[m]; modeTau[m] = tau[m]; modes[m].set(fs, hz[m], tau[m]); }
         in = {}; level = {}; rng = {}; settled = false; quiet = false; tap = 0; coefPressure = -1;
         ready = true;
@@ -76,7 +79,7 @@ public:
                 const float nl = std::sqrt(nx * nx + ny * ny + nz * nz); nx /= nl; ny /= nl; nz /= nl;
                 const float vn = k.vx * nx + k.vy * ny + k.vz * nz;
                 if (vn > 0) {
-                    if (vn > .03f) impact = vn;
+                    if (vn > .25f) { const float e = vn - .25f; impact = e * std::sqrt(e); } // gentle motions stay soft, hard shakes get loud
                     const float bounce = (1 + (vn > .02f ? k.restitution : 0.f)) * vn;
                     k.vx -= bounce * nx; k.vy -= bounce * ny; k.vz -= bounce * nz;
                 }
@@ -85,20 +88,20 @@ public:
                 const float vdotn = k.vx * nx + k.vy * ny + k.vz * nz;
                 const float tx = k.vx - vdotn * nx, ty = k.vy - vdotn * ny, tz = k.vz - vdotn * nz;
                 const float vt = std::sqrt(tx * tx + ty * ty + tz * tz);
-                rolling = vt * std::min(1.f, load / 10.f);
+                rolling = std::max(0.f, vt - .12f) * std::min(1.f, load / 10.f); // slow tilting: no hiss
                 const float friction = std::min(1.f, dt * (6.f + .4f * load));
                 k.vx -= tx * friction; k.vy -= ty * friction; k.vz -= tz * friction;
                 k.pan = std::clamp(k.x / Rx, -1.f, 1.f);
             } else {
                 flight = std::sqrt(k.vx * k.vx + k.vy * k.vy + k.vz * k.vz); // loose grains bump into each other
             }
-            k.impact = k.impact * impactDecay + 1.5f * impact * (1 - .5f * P);
+            k.impact = k.impact * impactDecay + .6f * impact * (1 - .5f * P);
             k.roll += rollSmooth * (rolling - k.roll);
-            const float rollA = .9f * k.roll, flightA = .05f * flight;
+            const float rollA = .35f * k.roll, flightA = .008f * flight;
             const float amplitude = k.impact + rollA + flightA;
             sumRoll += rollA + flightA; sumImpact += k.impact;
             activity += amplitude + std::abs(k.vx) + std::abs(k.vy) + std::abs(k.vz);
-            const float density = 1500.f + 50000.f * k.impact + 14000.f * k.roll + 3000.f * flight;
+            const float density = 3000.f + 200000.f * k.impact + 30000.f * k.roll + 8000.f * flight; // fine granulate: very many tiny hits
             const float beforeL = clickL, beforeR = clickR;
             clicks.emit(rng, amplitude, density, dt, .7f * k.pan, .3f, clickL, clickR);
             const float share = k.impact / (amplitude + 1e-9f);
@@ -111,8 +114,8 @@ public:
 
         float shell = 0; const float impact = .5f * (impactL + impactR);
         for (auto& m : modes) shell += m.process(impact);
-        shell *= .05f;
-        const float gain = .55f * level.volume * level.volume * (1 - .3f * P);
+        shell *= .015f;
+        const float gain = 1.6f * level.volume * level.volume * (1 - .3f * P);
         float out[2] = {clickL + shell, clickR + shell};
         for (int ch = 0; ch < 2; ++ch) {
             Tone& t = tone[ch];

@@ -1,4 +1,4 @@
-# Percussion Android 0.8 – cabasa, egg shaker, rain stick
+# Percussion Android 0.9 – cabasa, egg shaker, rain stick
 
 Three playable shakers for Android phones: cabasa, egg shaker and rain stick. No samples, no network: the sound is computed live from the phone's motion sensors.
 
@@ -10,9 +10,9 @@ Three playable shakers for Android phones: cabasa, egg shaker and rain stick. No
 | Shaker-Ei (egg) | shaking | cups the egg: quieter, darker | `dsp/EggShaker.h` |
 | Regenmacher (rain stick) | tilting / turning the phone over | damps the tube | `dsp/RainStick.h` |
 
-**Egg shaker:** four grain clouds inside a 38 x 26 mm ellipsoidal shell, moved by acceleration and gravity. Impacts on the shell give dense bursts, grains pressed against the wall roll (hiss), loose grains rattle in flight; a bright plastic-shell filter (centroid ~6.8 kHz in the test render). At rest the grains lie at the bottom: silent.
+**Egg shaker:** four clouds of fine granulate inside a 38 x 26 mm ellipsoidal shell, moved by acceleration and gravity. Impacts on the shell give very dense bursts (thousands of tiny grain hits, ~12 ms spread), grains pressed against the wall roll, loose grains rattle softly; impact loudness grows with (speed − 0.25 m/s)^1.5 so gentle motions stay soft (−9 dB at a third of the shake strength), slow tilting is silent. Bright, thin plastic shell (centroid ~9.5 kHz, 5 % of the energy below 4 kHz). At rest the grains lie at the bottom: silent. (0.8 used fewer, heavier "balls" and a 2.6 kHz shell mode and sounded like a drum with balls in it.)
 
-**Rain stick:** 300 pebbles in 64 parcels along a 90 cm tube with pins. Gravity along the tube moves them at a terminal speed of ~15 cm/s (each parcel 0.6–1.4x), so turning the phone over gives about 6–8 s of rain that thins out; landing on the pile clatters, shaking or knocking makes all pebbles jump. Pebble size varies (a few loud ones). Woody tube filter.
+**Rain stick:** ~1200 seeds in 64 parcels along a 90 cm tube with pins. Gravity along the tube moves them at a terminal speed of ~15 cm/s (each parcel 0.6–1.4x), so turning the phone over gives about 6–8 s of rain that thins out. Each seed passing a pin is a soft click; ~20,000 clicks/s blend into rain (crest 12 dB; 0.8 used 300 louder pebbles with a heavy tail and sounded like a Geiger counter, crest 17 dB). Landing and shaking patter softly. Woody tube filter with a soft top end.
 
 Both are tuned by plausibility, not against reference recordings. Switching instruments fades over 15 ms. The phone's attitude comes from Android's gravity sensor (or a low-passed accelerometer).
 

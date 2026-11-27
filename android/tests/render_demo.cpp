@@ -65,7 +65,8 @@ int main(int argc, char** argv) {
         if (isEgg && mode != "eggrest") { // shake rhythm: eighth + two sixteenths, along the device X axis
             c.pressure = mode == "eggcupped" ? .7f : 0.f;
             const float bar = std::floor(t / 1.2f) * 1.2f, starts[6] = {0.f, .3f, .45f, .6f, .9f, 1.05f};
-            for (float st : starts) c.ax += 28.f * std::sin(6.2831853f * (t - bar - st - .05f) / .15f) * bump(t, bar + st + .05f, .15f) / std::max(.2f, bump(t, bar + st + .05f, .15f) + .2f);
+            const float strength = mode == "eggsoft" ? 10.f : 28.f;
+            for (float st : starts) c.ax += strength * std::sin(6.2831853f * (t - bar - st - .05f) / .15f) * bump(t, bar + st + .05f, .15f) / std::max(.2f, bump(t, bar + st + .05f, .15f) + .2f);
         }
         if (isRain && mode != "rainrest") { // turn the tube over at 0.5 s, back again at 9 s
             const float a = std::clamp((t - .5f) / .4f, 0.f, 1.f) - std::clamp((t - 9.f) / .4f, 0.f, 1.f);
