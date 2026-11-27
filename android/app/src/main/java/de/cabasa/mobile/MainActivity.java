@@ -37,7 +37,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private final Runnable monitor=new Runnable(){public void run(){
         if(handle!=0){int[] s=nativeStats(handle);
             if(s[3]!=0){stop();status.setText("Audioverbindung unterbrochen ("+s[3]+"). Bitte neu starten.");}
-            else meter.setText(s[0]+" Hz   |   Callback-Last: "+s[1]+" %\nAudio-XRuns: "+s[2]+"   |   Peak: "+s[4]/10+" %");
+            else meter.setText(s[0]+" Hz   |   Last: "+s[1]+" % (max "+s[5]+" %)\nAudio-XRuns: "+s[2]+"   |   Puffer: "+s[6]+" ms   |   Peak: "+s[4]/10+" %");
         }
         handler.postDelayed(this,300);
     }};
@@ -63,7 +63,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         scroll.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         root.addView(text("CABASA",32));root.addView(text("Physical Modeling · v0.19",16));
         status=text("Offline · Schütteln und um die Längsachse drehen",15);status.setPadding(0,dp(16),0,dp(12));root.addView(status);
-        quality=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Live · 120 Kugeln","Studio · 240 Kugeln (experimentell)"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);quality.setAdapter(adapter);root.addView(quality);
+        quality=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Live · 120 Kugeln","Sparsam · 60 Kugeln","Studio · 240 Kugeln (experimentell)"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);quality.setAdapter(adapter);root.addView(quality);
         start=new Button(this);start.setText("Audio starten");root.addView(start);start.setOnClickListener(v->{if(handle==0)start();else stop();});
         slider(root,"Empfindlichkeit (%)",600,300,p->sensitivity=p/100f);
         slider(root,"Handdruck (%)",100,12,p->pressure=p/100f);
@@ -81,7 +81,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void settings(){if(handle!=0)nativeSettings(handle,pressed?Math.max(.8f,pressure):pressure,sensitivity,volume);}
     private void start(){
         if(linear==null&&accel==null){status.setText("Kein Beschleunigungssensor verfügbar.");return;}
-        handle=nativeStart(quality.getSelectedItemPosition()==0?2:4);
+        final int[] rings={2,1,4};handle=nativeStart(rings[quality.getSelectedItemPosition()]);
         if(handle==0){status.setText("Audio konnte nicht gestartet werden.");return;}
         lastAccelTime=0;pressed=false;settings();
         boolean ok=sensors.registerListener(this,linear!=null?linear:accel,10000,0);
