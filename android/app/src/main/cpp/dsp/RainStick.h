@@ -1,14 +1,15 @@
 #pragma once
-// RainStick: a 90 cm tube with pins inside, filled with small seeds.
+// RainStick: a 90 cm tube with pins inside, filled with seeds.
 //
-// About 450 seeds in 64 parcels. When the tube is turned over, the parcels
-// slip out of the pile one after another (every ~70 ms) and then fall through
-// the pins at a terminal speed (~20 cm/s at vertical, each parcel 0.6-1.4x).
-// So the rain swells, trickles and runs out over roughly 8 s instead of all
-// seeds rushing at once. Every seed passing a pin is a soft click of similar
-// size (a few loud pebbles sounded like a Geiger counter, 1200 seeds all at
-// once like a monsoon). Seeds landing on the pile patter a little. A woody tube
-// filter with a soft top end shapes it; a hand on the tube (pressure) damps it.
+// About 120 seeds in 64 parcels. When the tube is turned over, the parcels
+// slip out of the pile one after another (every ~70 ms) and fall through the
+// pins at a terminal speed (~20 cm/s at vertical, each parcel 0.6-1.4x): the
+// rain swells, trickles and runs out over roughly 8 s, at most ~1500 seed hits
+// per second. Each hit is a short rounded tick of a seed on a wooden pin (two
+// short resonances), so single seeds stay audible as drops. Earlier versions
+// had 4500-20000 hits per second and crackled like a Geiger counter in a
+// contaminated basement or rushed like a monsoon. Seeds landing on the pile
+// patter a little; a hand on the tube (pressure) damps it.
 //
 // Uses Controls: ay (linear acceleration along the tube = device Y), gx, gy, gz
 // (gravity reading, device frame), pressure, volume.
@@ -29,7 +30,7 @@ public:
         controlSmooth = 1 - std::exp(-1 / (fs * .010f));
         uint32_t seed = 0x7a11u;
         for (int k = 0; k < Parcels; ++k) { seed = dsp::hash(seed + uint32_t(k) * 0x9e3779b9u); factor[k] = .6f + .8f * dsp::unit(seed); position[k] = 0; }
-        for (auto& t : tone) { t.highpass.highpass(fs, 700.f, .70710678f); t.presence.bandpass(fs, std::min(4200.f, .42f * fs), .7f); t.air = 0; }
+        for (auto& t : tone) { t.highpass.highpass(fs, 700.f, .70710678f); t.presence.bandpass(fs, std::min(4200.f, .42f * fs), .7f); t.tickLow.set(fs, 3100.f, .0016f); t.tickHigh.set(fs, 5300.f, .0010f); t.air = 0; }
         const float hz[2] = {850.f, 2100.f}, tau[2] = {.005f, .003f};
         for (int m = 0; m < 2; ++m) { modeHz[m] = hz[m]; modeTau[m] = tau[m]; modes[m].set(fs, hz[m], tau[m]); }
         in = {}; level = {}; rng = {}; counter = 0; settled = false; quiet = false; knock = 0; shake = 0; coefPressure = -1;
@@ -69,14 +70,15 @@ public:
         float out[2] = {left + body, right + body};
         for (int ch = 0; ch < 2; ++ch) {
             Tone& t = tone[ch];
-            const float hp = t.highpass.process(out[ch]);
-            const float warm = hp + 1.0f * t.presence.process(hp);
+            const float tick = out[ch] + .06f * t.tickLow.process(out[ch]) + .05f * t.tickHigh.process(out[ch]); // seed on a pin
+            const float hp = t.highpass.process(tick);
+            const float warm = hp + .6f * t.presence.process(hp);
             t.air = dsp::flush(airCoef * t.air + (1 - airCoef) * warm);
             out[ch] = gain * t.air;
         }
         if (knockNow > 0) shake += .6f * knockNow;
         quiet = total == 0 && flowMeter < 1e-4f && std::abs(out[0]) + std::abs(out[1]) < 1e-6f;
-        if (quiet) { for (auto& t : tone) { t.highpass.reset(); t.presence.reset(); t.air = 0; } for (auto& m : modes) m.reset(); return {}; }
+        if (quiet) { for (auto& t : tone) { t.highpass.reset(); t.presence.reset(); t.tickLow.reset(); t.tickHigh.reset(); t.air = 0; } for (auto& m : modes) m.reset(); return {}; }
         return {out[0], out[1]};
     }
 
@@ -85,10 +87,10 @@ public:
     void takeMeters(float& a, float& b, float& motion) noexcept { a = meterA; b = meterB; motion = meterMotion; meterA = meterB = meterMotion = 0; }
 
 private:
-    struct Tone { dsp::Biquad highpass, presence; float air = 0; };
+    struct Tone { dsp::Biquad highpass, presence; dsp::Mode tickLow, tickHigh; float air = 0; };
     struct Inputs { float ay = 0, gy = 0; };
     struct Levels { float pressure = 0, volume = .7f; };
-    static constexpr float Length = .9f, PinSpacing = .01f, Pebbles = 450.f, TerminalSpeed = .2f, ReleaseInterval = .07f;
+    static constexpr float Length = .9f, PinSpacing = .01f, Pebbles = 120.f, TerminalSpeed = .2f, ReleaseInterval = .07f;
 
     // One click per pebble passing a pin; rate in clicks/s, size varies a lot.
     float emit(float clicksPerSecond, float size, float pan, float& left, float& right) noexcept {
@@ -136,7 +138,7 @@ private:
             rate[g] += clicks; flowRate += clicks;
             if (lands) { const float arrive = perParcel / .08f; landing[g] += arrive; landRate += arrive; } // parcel lands over ~80 ms
         }
-        flowMeter = flowRate / 4000.f; landMeter = landRate / 4000.f;
+        flowMeter = flowRate / 1500.f; landMeter = landRate / 1500.f;
     }
 
     // Start with all pebbles resting at the lower end, so starting is silent.
