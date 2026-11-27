@@ -109,7 +109,8 @@ public:
             }
             // Radial motion with play r.slack.
             r.v.x += axIn * dt; r.v.y += ayIn * dt;
-            r.v.x *= .9996f; r.v.y *= .9996f;
+            const float handDamp = 1.f - dt * 260.f * P; // the hand on the chain damps free rattling
+            r.v.x *= .9996f * handDamp; r.v.y *= .9996f * handDamp;
             r.p.x += r.v.x * dt; r.p.y += r.v.y * dt;
             const float dist = std::sqrt(r.p.x * r.p.x + r.p.y * r.p.y);
             float load = 0, slap = 0;
@@ -144,17 +145,17 @@ public:
             const float slip = (omega - r.spin) * .040f; // m/s at the cylinder surface
             r.ridgePhase += std::abs(slip) * dt / .00175f; // 72 ridges on a 40 mm radius
             r.ridgePhase -= std::floor(r.ridgePhase);
-            const float ridge = .55f + .45f * std::cos(6.2831853f * r.ridgePhase);
+            const float ridge = .88f + .12f * std::cos(6.2831853f * r.ridgePhase); // 60 beads cross the ridges staggered: weak ripple only
             float scrapeTarget = 0;
-            if (load > 0) { const float s = std::abs(slip) / .25f; scrapeTarget = std::sqrt(s) * std::sqrt(std::sqrt(s)) * std::sqrt(load / 30.f) * ridge; } // s^0.75
+            if (load > 0) { const float s = std::min(4.f, std::abs(slip) / .12f); scrapeTarget = s * std::sqrt(s) * (1.f / (1.f + .35f * s)) * std::sqrt(load / 30.f) * ridge; } // grows clearly with twist speed
             r.scrape += scrapeSmooth * (scrapeTarget - r.scrape);
-            r.slap = r.slap * slapDecay + 1.6f * slap + 1.1f * endHit;
+            r.slap = r.slap * slapDecay + (1.6f * slap + 1.1f * endHit) * (1.f - .75f * P);
 
             // Click stream of this ring.
-            const float amplitude = .55f * r.scrape + r.slap;
+            const float amplitude = .8f * r.scrape + 2.2f * r.slap;
             activity += amplitude + std::abs(r.v.x) + std::abs(r.v.y) + std::abs(r.vz);
             if (amplitude < 1e-6f) continue;
-            const float density = std::clamp(900.f + 9000.f * r.scrape + 40000.f * r.slap, 900.f, .35f * fs);
+            const float density = std::clamp(1200.f + 14000.f * r.scrape + 40000.f * r.slap, 1200.f, .35f * fs);
             const float chance = density * dt;
             if (unit(next()) < chance) {
                 const uint32_t h = next();
@@ -181,7 +182,7 @@ public:
         ring *= .045f;
 
         // Metallic tone: high-pass, presence peak around 10.5 kHz, pressure darkens the top.
-        const float gain = .5f * current.volume * current.volume;
+        const float gain = .2f * current.volume * current.volume;
         float out[2] = {clickL + ring, clickR + ring};
         for (int ch = 0; ch < 2; ++ch) {
             Tone& t = tone[ch];

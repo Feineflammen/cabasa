@@ -1,6 +1,6 @@
 // Offline renderer for listening tests and measurements of CabasaLite.
 // Build: c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/render_demo.cpp -o render_demo
-// Usage: ./render_demo <twist|loose|shake|strike|mixed|rest> out.wav [seconds]
+// Usage: ./render_demo <twist|phone|loose|shake|strike|mixed|rest> out.wav [seconds]
 // Prints the realtime load (CPU time per second of audio).
 #include "dsp/CabasaLite.h"
 #include <chrono>
@@ -15,7 +15,7 @@ static void put32(FILE* f, uint32_t v) { put16(f, v & 65535); put16(f, v >> 16);
 static float bump(float t, float start, float length) { const float u = (t - start) / length; return u > 0 && u < 1 ? std::sin(3.14159265f * u) : 0.f; }
 
 int main(int argc, char** argv) {
-    if (argc < 3) { std::fprintf(stderr, "usage: render_demo <twist|loose|shake|strike|mixed|rest> out.wav [seconds]\n"); return 1; }
+    if (argc < 3) { std::fprintf(stderr, "usage: render_demo <twist|phone|loose|shake|strike|mixed|rest> out.wav [seconds]\n"); return 1; }
     const std::string mode = argv[1];
     const int fs = 48000; const float seconds = argc > 3 ? std::stof(argv[3]) : 4.5f; const int n = int(fs * seconds);
     cabasa::CabasaLite engine; if (!engine.prepare(fs)) return 2;
@@ -39,6 +39,11 @@ int main(int argc, char** argv) {
             const float env = mode == "mixed" ? .35f : 1.f;
             c.ax += env * 16.f * std::sin(6.2831853f * 5.f * t) * (t < seconds - .3f ? 1.f : 0.f);
             c.ay += env * 4.f * std::sin(6.2831853f * 5.f * t + 1.f) * (t < seconds - .3f ? 1.f : 0.f);
+        }
+        if (mode == "phone") { // realistic phone twist: wrist rotation plus the hand's own jolts
+            c.pressure = .55f;
+            c.twist = 6.f * std::sin(6.2831853f * 2.2f * t) * (t > .2f && t < seconds - .4f ? 1.f : 0.f);
+            c.ax = 3.f * std::sin(6.2831853f * 4.4f * t + .5f); c.ay = 2.f * std::sin(6.2831853f * 2.2f * t + 1.f);
         }
         if (mode == "strike" && i % (fs / 2) == fs / 10) { ++strokeCount; engine.strike(.5f + .1f * (strokeCount % 5), .7f * strokeCount); }
         const auto t0 = std::chrono::steady_clock::now();

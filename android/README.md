@@ -1,4 +1,4 @@
-# Cabasa Android 0.3 – lightweight model
+# Cabasa Android 0.4 – lightweight model
 
 A playable cabasa for Android phones. No samples, no network: the sound is computed live from the phone's motion sensors.
 
@@ -20,15 +20,17 @@ Version 0.1 ran a rigid-body simulation of 120–240 individual beads at 8 kHz i
 - Every contact produces a stream of very short clicks (velvet noise) whose density follows the contact activity, shaped by a metallic high-frequency filter and three short shell resonances.
 - When nothing moves and all sounds have decayed, the engine idles and outputs exact silence.
 
-Measured offline at 48 kHz (`tests/render_demo.cpp`, twist rhythm), compared with a real cabasa recording (Duke Sonic Dictionary, "Cabasa Playing"):
+Measured offline at 48 kHz (`tests/render_demo.cpp phone`: wrist twist ±6 rad/s at 2.2 Hz with fingers on the pad), compared with a real cabasa recording (Duke Sonic Dictionary, "Cabasa Playing"):
 
 | | real cabasa | CabasaLite |
 |---|---|---|
-| spectral centroid | 11.0 kHz | 11.1 kHz |
-| energy 8–16 kHz | 75 % | 69 % |
-| crest factor (10 ms) | 10.9 dB | 11.8 dB |
+| spectral centroid | 11.0 kHz | 11.0 kHz |
+| energy 8–16 kHz | 75 % | 68 % |
+| crest factor (10 ms) | 10.9 dB | 10.6 dB |
 | left/right correlation | 0.29 | 0.29 |
-| CPU load (host, one core) | – | 2–3 % playing, ~0 % at rest |
+| CPU load (host, one core) | – | 2–7 % playing, ~0 % at rest |
+
+Twisting dominates the sound: a held chain is about 8 dB louder than a loose one, three times the twist speed is about 12 dB louder, shaking stays in the background. The ridge ripple is kept weak because the 60 beads of a ring cross the ridges at staggered times; a strong ripple sounded like a ratchet.
 
 The reference values of the real recording come from an earlier analysis; motion, microphone and room differ, so this is a plausibility check, not proof of acoustic equivalence. Parameters are effective values, not measurements of a specific instrument.
 
