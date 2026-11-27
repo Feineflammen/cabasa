@@ -1,6 +1,6 @@
 // Offline renderer for listening tests and measurements of CabasaLite.
 // Build: c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/render_demo.cpp -o render_demo
-// Usage: ./render_demo <twist|shake|strike|mixed|rest> out.wav [seconds]
+// Usage: ./render_demo <twist|loose|shake|strike|mixed|rest> out.wav [seconds]
 // Prints the realtime load (CPU time per second of audio).
 #include "dsp/CabasaLite.h"
 #include <chrono>
@@ -15,7 +15,7 @@ static void put32(FILE* f, uint32_t v) { put16(f, v & 65535); put16(f, v >> 16);
 static float bump(float t, float start, float length) { const float u = (t - start) / length; return u > 0 && u < 1 ? std::sin(3.14159265f * u) : 0.f; }
 
 int main(int argc, char** argv) {
-    if (argc < 3) { std::fprintf(stderr, "usage: render_demo <twist|shake|strike|mixed|rest> out.wav [seconds]\n"); return 1; }
+    if (argc < 3) { std::fprintf(stderr, "usage: render_demo <twist|loose|shake|strike|mixed|rest> out.wav [seconds]\n"); return 1; }
     const std::string mode = argv[1];
     const int fs = 48000; const float seconds = argc > 3 ? std::stof(argv[3]) : 4.5f; const int n = int(fs * seconds);
     cabasa::CabasaLite engine; if (!engine.prepare(fs)) return 2;
@@ -26,8 +26,8 @@ int main(int argc, char** argv) {
     double busy = 0;
     for (int i = 0; i < n; ++i) {
         const float t = float(i) / fs;
-        c = {}; c.pressure = mode == "shake" ? .12f : .45f; c.volume = .7f;
-        if (mode == "twist" || mode == "mixed") {
+        c = {}; c.pressure = mode == "shake" || mode == "loose" ? 0.f : .55f; c.volume = .7f;
+        if (mode == "twist" || mode == "mixed" || mode == "loose") {
             const float bar = std::floor(t / (2 * beat)) * 2 * beat;
             for (int b = 0; b < 2; ++b) for (int s = 0; s < 3; ++s) {
                 const float start = bar + b * beat + strokes[s] + .05f;

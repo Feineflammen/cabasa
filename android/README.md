@@ -1,15 +1,15 @@
-# Cabasa Android 0.2 – lightweight model
+# Cabasa Android 0.3 – lightweight model
 
 A playable cabasa for Android phones. No samples, no network: the sound is computed live from the phone's motion sensors.
 
 **Download (debug APK, built by CI):** https://github.com/Feineflammen/cabasa/raw/android-ci/apk/cabasa-debug.apk
 
-## Playing
+## Playing – like holding a real cabasa
 
-- Hold the phone upright and twist it back and forth around its long axis – the typical cabasa motion (scraping).
-- Shaking makes the chain rattle against the cylinder and the end caps.
-- **Handdruck** (hand pressure): more pressure gives shorter, darker sounds. **Kette festhalten** temporarily sets at least 80 %.
-- **Anschlag** hits the chain.
+- **One hand** holds the phone upright like the handle and twists it back and forth around its long axis.
+- **The other hand** rests its fingers on the large pad: that is the hand on the bead chain. The chain is held while the cylinder turns underneath it, which gives the full scraping sound. Without fingers on the pad the loose chain mostly turns along and only rustles softly.
+- More fingers / more skin on the pad = firmer grip: shorter, darker, louder scrape. **Griffkraft** scales the grip.
+- Putting the fingers down taps the chain lightly; **Anschlag** hits it harder. Shaking makes the chain rattle.
 - Headphones reproduce the high frequencies much better than most phone speakers. Start with a low media volume.
 
 ## Why a new engine

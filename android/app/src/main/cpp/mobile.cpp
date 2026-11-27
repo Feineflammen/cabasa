@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <memory>
 #include "MobileDsp.h"
 
@@ -92,7 +93,9 @@ extern "C" JNIEXPORT void JNICALL Java_de_cabasa_mobile_MainActivity_nativeGyro(
 extern "C" JNIEXPORT void JNICALL Java_de_cabasa_mobile_MainActivity_nativeSettings(JNIEnv*, jclass, jlong h, jfloat pressure, jfloat sensitivity, jfloat volume) {
     if (auto* p = ptr(h)) { p->pressure.store(pressure); p->sensitivity.store(sensitivity); p->volume.store(volume); }
 }
-extern "C" JNIEXPORT void JNICALL Java_de_cabasa_mobile_MainActivity_nativeStrike(JNIEnv*, jclass, jlong h) { if (auto* p = ptr(h)) p->strike.store(.7f); }
+extern "C" JNIEXPORT void JNICALL Java_de_cabasa_mobile_MainActivity_nativeStrike(JNIEnv*, jclass, jlong h, jfloat velocity) {
+    if (auto* p = ptr(h)) p->strike.store(std::isfinite(velocity) ? std::clamp(velocity, 0.f, 1.f) : 0.f);
+}
 // [rate, last load %, xruns, error, peak per mille, max load % since last call, buffer ms]
 extern "C" JNIEXPORT jintArray JNICALL Java_de_cabasa_mobile_MainActivity_nativeStats(JNIEnv* env, jclass, jlong h) {
     jint v[7] = {0, 0, 0, 0, 0, 0, 0};

@@ -137,7 +137,9 @@ public:
             }
             // The cylinder turns under the chain; friction drags the ring along,
             // the hand holds it back. The difference is the scraping speed.
-            const float drag = 45.f * std::min(1.f, load / 25.f), hold = 30.f * (.15f + P);
+            // Without a hand the loose chain mostly turns along (~20 % slip, soft rustle);
+            // a hand on the chain holds it (~70-80 % slip, full scrape).
+            const float drag = 60.f * std::min(1.f, (load + 3.f) / 25.f), hold = 3.f + 200.f * P;
             r.spin += dt * (drag * (omega - r.spin) - hold * r.spin);
             const float slip = (omega - r.spin) * .040f; // m/s at the cylinder surface
             r.ridgePhase += std::abs(slip) * dt / .00175f; // 72 ridges on a 40 mm radius
