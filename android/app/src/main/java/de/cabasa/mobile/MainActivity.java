@@ -37,7 +37,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private Sensor linear, accel, gyro;
     private long handle = 0, lastAccelTime = 0;
     private final float[] gravity = new float[3];
-    private float hand = 0, handStrength = 1f, sensitivity = 1f, volume = .7f;
+    private float hand = 0, handStrength = 1f, sensitivity = 1f, volume = .7f, twistNow = 0, twistPeak = 0, accelPeak = 0;
+    private final Runnable letGo = () -> { hand = 0; settings(); showPad(); };
     private Button start, hit;
     private TextView status, meter, pad;
     private GradientDrawable padShape;
@@ -46,7 +47,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (handle != 0) {
             int[] s = nativeStats(handle);
             if (s[3] != 0) { stop(); status.setText("Audioverbindung unterbrochen (" + s[3] + "). Bitte neu starten."); }
-            else meter.setText("Last " + s[1] + " % (max " + s[5] + " %)  ·  Aussetzer " + s[2] + "  ·  Pegel " + s[4] / 10 + " %");
+            else meter.setText(String.format(java.util.Locale.GERMANY, "Drehung %.1f rad/s (max %.1f)  ·  Griff %d %%  ·  Stoß max %.1f m/s²\nLast %d %% (max %d %%)  ·  Aussetzer %d  ·  Pegel %d %%",
+                    twistNow, twistPeak, Math.round(100 * Math.min(1f, hand * handStrength)), accelPeak, s[1], s[5], s[2], s[4] / 10));
+            twistPeak = 0; accelPeak = 0;
         }
         handler.postDelayed(this, 300);
     }};
@@ -122,9 +125,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
             widest = Math.max(widest, e.getTouchMajor(i) / getResources().getDisplayMetrics().density);
         }
         final float before = hand;
-        hand = released || fingers <= 0 ? 0 : Math.min(1f, .4f + .18f * (fingers - 1) + .35f * Math.max(0f, Math.min(1f, (widest - 30f) / 60f)));
-        if (action == MotionEvent.ACTION_DOWN) { nativeStrike(handle, .3f); v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); } // hand lands on the chain
         if (action == MotionEvent.ACTION_UP) v.performClick();
+        if (released || fingers <= 0) {
+            // Fingers slip briefly while the phone is twisted: keep the grip for 150 ms.
+            handler.removeCallbacks(letGo); handler.postDelayed(letGo, 150); return;
+        }
+        handler.removeCallbacks(letGo);
+        hand = Math.min(1f, .4f + .18f * (fingers - 1) + .35f * Math.max(0f, Math.min(1f, (widest - 30f) / 60f)));
+        if (action == MotionEvent.ACTION_DOWN && before == 0) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         if (hand != before) { settings(); showPad(); }
     }
 
@@ -132,7 +140,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (handle == 0) { padShape.setColor(PAD_OFF); pad.setText("HAND AUF DIE KETTE\n\nErst oben auf Start tippen."); return; }
         padShape.setColor(hand > 0 ? blend(PAD_IDLE, PAD_TOUCH, .35f + .65f * hand) : PAD_IDLE);
         pad.setText(hand > 0 ? "Kette gehalten · " + Math.round(100 * Math.min(1f, hand * handStrength)) + " %\n\nJetzt das Handy um die lange Achse hin und her drehen."
-                : "HAND AUF DIE KETTE\n\nFinger hier auflegen und das Handy um die lange Achse hin und her drehen.\n\nMehr Finger = fester greifen.\nKurz antippen = Schlag auf die Kette.");
+                : "HAND AUF DIE KETTE\n\nFinger hier auflegen und das Handy um die lange Achse hin und her drehen.\n\nMehr Finger = fester greifen.");
     }
 
     private static int blend(int a, int b, float t) {
@@ -157,7 +165,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void stop() {
-        sensors.unregisterListener(this); long h = handle; handle = 0; if (h != 0) nativeStop(h); hand = 0;
+        sensors.unregisterListener(this); long h = handle; handle = 0; if (h != 0) nativeStop(h); hand = 0; handler.removeCallbacks(letGo);
         start.setText("Start"); hit.setEnabled(false); status.setText("Gestoppt"); meter.setText(""); showPad();
     }
 
@@ -166,14 +174,15 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override public void onSensorChanged(SensorEvent e) {
         if (handle == 0) return; float[] a = e.values;
-        if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE) { nativeGyro(handle, a[1]); return; }
-        if (e.sensor.getType() == Sensor.TYPE_LINEAR_ACCELERATION) { nativeAcceleration(handle, a[0], a[1], a[2]); return; }
+        if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE) { nativeGyro(handle, a[1]); twistNow = a[1]; twistPeak = Math.max(twistPeak, Math.abs(a[1])); return; }
+        if (e.sensor.getType() == Sensor.TYPE_LINEAR_ACCELERATION) { nativeAcceleration(handle, a[0], a[1], a[2]); accelPeak = Math.max(accelPeak, (float) Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])); return; }
         if (e.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
             if (lastAccelTime == 0 || e.timestamp - lastAccelTime > 500000000L) { System.arraycopy(a, 0, gravity, 0, 3); lastAccelTime = e.timestamp; nativeAcceleration(handle, 0, 0, 0); return; }
             double dt = Math.max(0, (e.timestamp - lastAccelTime) * 1e-9); lastAccelTime = e.timestamp;
             float k = (float) Math.exp(-dt / .25);
             for (int i = 0; i < 3; ++i) gravity[i] = k * gravity[i] + (1 - k) * a[i];
-            nativeAcceleration(handle, a[0] - gravity[0], a[1] - gravity[1], a[2] - gravity[2]);
+            float x = a[0] - gravity[0], y = a[1] - gravity[1], z = a[2] - gravity[2];
+            nativeAcceleration(handle, x, y, z); accelPeak = Math.max(accelPeak, (float) Math.sqrt(x * x + y * y + z * z));
         }
     }
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}

@@ -13,9 +13,14 @@ int main() {
     std::vector<float> out(2 * block);
 
     // 1. Axis mapping.
-    MobileInput m; m.ax = 2; m.ay = 3; m.az = 4; m.gyroY = 5; m.sensitivity = 2;
+    MobileInput m; m.ax = 6; m.ay = 0; m.az = 8; m.gyroY = 5; m.sensitivity = 2; // |a| = 10 m/s^2
     const auto c = MobileDsp::controls(m);
-    if (c.ax != 4 || c.ay != -8 || c.az != 6 || c.twist != 10) return fail("axis mapping");
+    const float keep = (10.f - MobileDsp::deadZone) / 10.f;
+    auto near = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
+    if (!near(c.ax, 12 * keep) || !near(c.ay, -16 * keep) || !near(c.az, 0) || c.twist != 10) return fail("axis mapping");
+    MobileInput small; small.ax = 2; small.az = 2; // below the dead zone
+    const auto q = MobileDsp::controls(small);
+    if (q.ax != 0 || q.ay != 0 || q.az != 0) return fail("dead zone");
 
     // 2. Lying still: exactly silent, and nearly free.
     MobileDsp d; if (!d.prepare(fs)) return fail("prepare");
@@ -47,7 +52,7 @@ int main() {
     for (int b = 0; b < 100; ++b) d.render(out.data(), block, 1, mute);
     for (int i = 0; i < block; ++i) if (std::abs(out[i]) > 1e-5f) return fail("volume fade");
 
-    std::printf("PASS mapping, silence at rest, played output (RMS %.1f dBFS, peak %.2f), strike, volume fade, mono; load %.2f %%\n",
+    std::printf("PASS mapping, dead zone, silence at rest, played output (RMS %.1f dBFS, peak %.2f), strike, volume fade, mono; load %.2f %%\n",
                 20 * std::log10(rms), peak, 100 * busy / 3);
     return 0;
 }

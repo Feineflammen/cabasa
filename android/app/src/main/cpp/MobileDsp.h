@@ -27,6 +27,8 @@ struct MobileInput { float ax = 0, ay = 0, az = 0, gyroY = 0, pressure = .3f, se
 
 class MobileDsp {
 public:
+    static constexpr float deadZone = 3.f; // m/s^2
+
     bool prepare(double fs) noexcept { ready = synth.prepare(fs); return ready; }
 
     void strike(float velocity) noexcept {
@@ -37,9 +39,13 @@ public:
 
     static cabasa::Controls controls(const MobileInput& m) noexcept {
         cabasa::Controls c;
-        c.ax = m.ax * m.sensitivity;
-        c.ay = -m.az * m.sensitivity;
-        c.az = m.ay * m.sensitivity;
+        // Soft dead zone: twisting the phone leaks a few m/s^2 of gravity into the
+        // "linear" acceleration (sensor fusion lag) and would rattle a loose chain.
+        const float mag = std::sqrt(m.ax * m.ax + m.ay * m.ay + m.az * m.az);
+        const float keep = mag > deadZone ? (mag - deadZone) / mag : 0.f;
+        c.ax = m.ax * keep * m.sensitivity;
+        c.ay = -m.az * keep * m.sensitivity;
+        c.az = m.ay * keep * m.sensitivity;
         c.twist = m.gyroY * m.sensitivity; // twisting the phone turns the cylinder under the hand
         c.pressure = m.pressure;
         c.volume = m.volume;

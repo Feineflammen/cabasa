@@ -45,6 +45,16 @@ int main(int argc, char** argv) {
             c.twist = 6.f * std::sin(6.2831853f * 2.2f * t) * (t > .2f && t < seconds - .4f ? 1.f : 0.f);
             c.ax = 3.f * std::sin(6.2831853f * 4.4f * t + .5f); c.ay = 2.f * std::sin(6.2831853f * 2.2f * t + 1.f);
         }
+        if (mode == "phonereal" || mode == "phoneloose" || mode == "phonenogyro") { // phone twist incl. gravity leaking into "linear" acceleration and hand jolts
+            c.pressure = mode == "phoneloose" ? 0.f : .55f;
+            const float w = 2.2f, on = t > .2f && t < seconds - .4f ? 1.f : 0.f;
+            c.twist = 6.f * std::sin(6.2831853f * w * t) * on;
+            const float angle = -6.f / (6.2831853f * w) * std::cos(6.2831853f * w * t) * on; // phone roll angle
+            c.ax = 9.81f * std::sin(angle) * .6f + 3.f * std::sin(6.2831853f * 2 * w * t + .5f) * on;
+            c.ay = -9.81f * (1 - std::cos(angle)) * .6f + 2.f * std::sin(6.2831853f * w * t + 1.f) * on;
+            c.ax += 6.f * std::exp(-std::pow(std::fmod(t * 2 * w, 1.f) * 12.f, 2.f)) * on; // jolt at each reversal
+            if (mode == "phonenogyro") c.twist = 0;
+        }
         if (mode == "strike" && i % (fs / 2) == fs / 10) { ++strokeCount; engine.strike(.5f + .1f * (strokeCount % 5), .7f * strokeCount); }
         const auto t0 = std::chrono::steady_clock::now();
         const auto y = engine.process(c);
