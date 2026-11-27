@@ -1,0 +1,1 @@
+PASS axis mapping, B calibration, stereo finite output, strike path, mono and gain fade; peak=0.708772 clipped=0

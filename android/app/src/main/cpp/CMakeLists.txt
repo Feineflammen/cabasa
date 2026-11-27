@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(cabasa_mobile LANGUAGES CXX)
+add_library(cabasa_mobile SHARED mobile.cpp)
+target_compile_features(cabasa_mobile PRIVATE cxx_std_17)
+target_compile_options(cabasa_mobile PRIVATE -O3)
+target_link_libraries(cabasa_mobile PRIVATE aaudio)
