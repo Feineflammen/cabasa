@@ -1,4 +1,4 @@
-# Percussion Android 0.9 – cabasa, egg shaker, rain stick
+# Percussion Android 0.10 – cabasa, egg shaker, rain stick
 
 Three playable shakers for Android phones: cabasa, egg shaker and rain stick. No samples, no network: the sound is computed live from the phone's motion sensors.
 
@@ -12,7 +12,7 @@ Three playable shakers for Android phones: cabasa, egg shaker and rain stick. No
 
 **Egg shaker:** four clouds of fine granulate inside a 38 x 26 mm ellipsoidal shell, moved by acceleration and gravity. Impacts on the shell give very dense bursts (thousands of tiny grain hits, ~12 ms spread), grains pressed against the wall roll, loose grains rattle softly; impact loudness grows with (speed − 0.25 m/s)^1.5 so gentle motions stay soft (−9 dB at a third of the shake strength), slow tilting is silent. Bright, thin plastic shell (centroid ~9.5 kHz, 5 % of the energy below 4 kHz). At rest the grains lie at the bottom: silent. (0.8 used fewer, heavier "balls" and a 2.6 kHz shell mode and sounded like a drum with balls in it.)
 
-**Rain stick:** ~1200 seeds in 64 parcels along a 90 cm tube with pins. Gravity along the tube moves them at a terminal speed of ~15 cm/s (each parcel 0.6–1.4x), so turning the phone over gives about 6–8 s of rain that thins out. Each seed passing a pin is a soft click; ~20,000 clicks/s blend into rain (crest 12 dB; 0.8 used 300 louder pebbles with a heavy tail and sounded like a Geiger counter, crest 17 dB). Landing and shaking patter softly. Woody tube filter with a soft top end.
+**Rain stick:** ~450 seeds in 64 parcels along a 90 cm tube with pins. When the tube is turned over, the parcels slip out of the pile one after another (every ~70 ms) and fall through the pins at ~20 cm/s (each parcel 0.6–1.4x): the rain swells over 3–4 s, trickles and runs out after about 8–10 s. Each seed passing a pin is a soft click of similar size (crest 14 dB). History: 300 louder pebbles with a heavy tail sounded like a Geiger counter (crest 17 dB), 1200 seeds all moving at once like a monsoon (crest 12 dB). Landing and shaking patter softly. Woody tube filter with a soft top end.
 
 Both are tuned by plausibility, not against reference recordings. Switching instruments fades over 15 ms. The phone's attitude comes from Android's gravity sensor (or a low-passed accelerometer).
 
