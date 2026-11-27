@@ -14,10 +14,11 @@ int64_t nowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(C
 struct Audio {
     AAudioStream* stream = nullptr;
     MobileDsp dsp;
-    std::atomic<float> ax{0}, ay{0}, az{0}, gy{0}, pressure{.3f}, sensitivity{1}, volume{.7f}, strike{0};
+    std::atomic<float> ax{0}, ay{0}, az{0}, gy{0}, gravX{0}, gravY{0}, gravZ{0}, pressure{.3f}, sensitivity{1}, volume{.7f}, strike{0};
     std::atomic<int64_t> accelTime{0}, gyroTime{0};
+    std::atomic<int> instrument{0};
     std::atomic<int> error{0}, peakPermille{0}, lastLoad{0}, maxLoad{0}, bufferFrames{0};
-    std::atomic<float> meterScrape{0}, meterSlap{0}, meterOut{0}, meterTwist{0}, meterAccel{0};
+    std::atomic<float> meterScrape{0}, meterSlap{0}, meterOut{0}, meterTwist{0};
     int channels = 2, rate = 48000, burst = 0, maxFrames = 0, lastXRuns = 0;
 
     static aaudio_data_callback_result_t callback(AAudioStream* stream, void* user, void* data, int32_t frames) {
@@ -27,7 +28,9 @@ struct Audio {
         // Sensor values older than 100 ms count as "no motion".
         if (ms - s.accelTime.load(std::memory_order_acquire) < 100) { m.ax = s.ax.load(); m.ay = s.ay.load(); m.az = s.az.load(); }
         if (ms - s.gyroTime.load(std::memory_order_acquire) < 100) m.gyroY = s.gy.load();
+        m.gx = s.gravX.load(); m.gy = s.gravY.load(); m.gz = s.gravZ.load(); // last known gravity stays valid
         m.pressure = s.pressure.load(); m.sensitivity = s.sensitivity.load(); m.volume = s.volume.load();
+        s.dsp.setInstrument(s.instrument.load(std::memory_order_relaxed));
         const float hit = s.strike.exchange(0); if (hit > 0) s.dsp.strike(hit);
         // AAudio latency tuning: one more burst of buffer after each new underrun (max ~40 ms).
         if (s.burst > 0) {
@@ -46,12 +49,10 @@ struct Audio {
         float peak = 0; for (int i = 0; i < frames * s.channels; ++i) peak = std::max(peak, std::abs(out[i]));
         s.peakPermille.store(int(1000 * peak), std::memory_order_relaxed);
         // Curves on screen: maxima since the UI last read them.
-        float scrape = 0, slap = 0; s.dsp.takeMeters(scrape, slap);
-        const auto used = MobileDsp::controls(m);
-        const float accel = std::sqrt(used.ax * used.ax + used.ay * used.ay + used.az * used.az);
+        float scrape = 0, slap = 0, motion = 0; s.dsp.takeMeters(scrape, slap, motion, m);
         auto raise = [](std::atomic<float>& a, float v) { if (v > a.load(std::memory_order_relaxed)) a.store(v, std::memory_order_relaxed); };
-        raise(s.meterScrape, scrape); raise(s.meterSlap, slap); raise(s.meterOut, peak); raise(s.meterAccel, accel);
-        if (std::abs(used.twist) > std::abs(s.meterTwist.load(std::memory_order_relaxed))) s.meterTwist.store(used.twist, std::memory_order_relaxed);
+        raise(s.meterScrape, scrape); raise(s.meterSlap, slap); raise(s.meterOut, peak);
+        if (std::abs(motion) > std::abs(s.meterTwist.load(std::memory_order_relaxed))) s.meterTwist.store(motion, std::memory_order_relaxed);
         const double elapsed = std::chrono::duration<double>(Clock::now() - t).count();
         const int load = frames > 0 ? int(100 * elapsed * s.rate / frames) : 0;
         s.lastLoad.store(load, std::memory_order_relaxed);
@@ -113,9 +114,15 @@ extern "C" JNIEXPORT jintArray JNICALL Java_de_cabasa_mobile_MainActivity_native
     }
     auto a = env->NewIntArray(7); if (a) env->SetIntArrayRegion(a, 0, 7, v); return a;
 }
-// [scrape, slap, output peak, twist used by the engine (rad/s), acceleration used (m/s^2)], maxima since last call
+// [activity A, activity B, output peak, signed motion signal of the instrument, 0], maxima since last call
 extern "C" JNIEXPORT jfloatArray JNICALL Java_de_cabasa_mobile_MainActivity_nativeMeters(JNIEnv* env, jclass, jlong h) {
     jfloat v[5] = {0, 0, 0, 0, 0};
-    if (auto* p = ptr(h)) { v[0] = p->meterScrape.exchange(0); v[1] = p->meterSlap.exchange(0); v[2] = p->meterOut.exchange(0); v[3] = p->meterTwist.exchange(0); v[4] = p->meterAccel.exchange(0); }
+    if (auto* p = ptr(h)) { v[0] = p->meterScrape.exchange(0); v[1] = p->meterSlap.exchange(0); v[2] = p->meterOut.exchange(0); v[3] = p->meterTwist.exchange(0); }
     auto a = env->NewFloatArray(5); if (a) env->SetFloatArrayRegion(a, 0, 5, v); return a;
+}
+extern "C" JNIEXPORT void JNICALL Java_de_cabasa_mobile_MainActivity_nativeGravity(JNIEnv*, jclass, jlong h, jfloat x, jfloat y, jfloat z) {
+    if (auto* p = ptr(h)) { p->gravX.store(x); p->gravY.store(y); p->gravZ.store(z); }
+}
+extern "C" JNIEXPORT void JNICALL Java_de_cabasa_mobile_MainActivity_nativeInstrument(JNIEnv*, jclass, jlong h, jint id) {
+    if (auto* p = ptr(h)) p->instrument.store(id);
 }

@@ -30,10 +30,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private static native void nativeStrike(long handle, float velocity);
     private static native int[] nativeStats(long handle);
     private static native float[] nativeMeters(long handle);
+    private static native void nativeGravity(long handle, float x, float y, float z);
+    private static native void nativeInstrument(long handle, int id);
 
 
     private SensorManager sensors;
-    private Sensor linear, accel, gyro;
+    private Sensor linear, accel, gyro, gravitySensor;
+    private boolean gyroRunning = false;
+    private int instrument = 0;
+    private final Button[] choice = new Button[3];
+    private TextView title;
+    private static final String[] TITLES = {"CABASA", "SHAKER-EI", "REGENMACHER"};
     private long handle = 0, lastAccelTime = 0;
     private final float[] gravity = new float[3];
     private float hand = 0, handStrength = 1f, sensitivity = 1f, volume = .7f, twistNow = 0, twistPeak = 0, accelPeak = 0;
@@ -47,8 +54,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (handle != 0) {
             int[] s = nativeStats(handle);
             if (s[3] != 0) { stop(); status.setText("Audioverbindung unterbrochen (" + s[3] + "). Bitte neu starten."); }
-            else meter.setText(String.format(java.util.Locale.GERMANY, "Drehung %.1f rad/s (max %.1f)  ·  Griff %d %%  ·  Stoß max %.1f m/s²\nLast %d %% (max %d %%)  ·  Aussetzer %d  ·  Pegel %d %%",
-                    twistNow, twistPeak, Math.round(100 * Math.min(1f, hand * handStrength)), accelPeak, s[1], s[5], s[2], s[4] / 10));
+            else {
+                int grip = Math.round(100 * Math.min(1f, hand * handStrength));
+                String first = instrument == 0
+                        ? String.format(java.util.Locale.GERMANY, "Drehung %.1f rad/s (max %.1f)  ·  Griff %d %%  ·  Stoß max %.1f m/s²", twistNow, twistPeak, grip, accelPeak)
+                        : String.format(java.util.Locale.GERMANY, "Hand %d %%  ·  Stoß max %.1f m/s²  ·  Lage Y %.1f m/s²", grip, accelPeak, gravity[1]);
+                meter.setText(first + String.format(java.util.Locale.GERMANY, "\nLast %d %% (max %d %%)  ·  Aussetzer %d  ·  Pegel %d %%", s[1], s[5], s[2], s[4] / 10));
+            }
             twistPeak = 0; accelPeak = 0;
         }
         handler.postDelayed(this, 300);
@@ -83,6 +95,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         linear = sensors.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
         accel = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         gyro = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        gravitySensor = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY);
 
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff17212a); root.setPadding(dp(16), dp(12), dp(16), dp(12));
@@ -90,13 +103,24 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
         LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout titles = new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(text("CABASA", 26)); status = text("Bereit", 13); titles.addView(status);
+        title = text("CABASA", 26); titles.addView(title); status = text("Bereit", 13); titles.addView(status);
         top.addView(titles, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         start = new Button(this); start.setText("Start"); top.addView(start);
         start.setOnClickListener(v -> { if (handle == 0) start(); else stop(); });
         root.addView(top, wide());
 
-        // The hand on the chain: takes all remaining height.
+        // Instrument choice.
+        LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+        final String[] labels = {"Cabasa", "Shaker-Ei", "Regenmacher"};
+        for (int i = 0; i < 3; ++i) {
+            final int id = i; choice[i] = new Button(this); choice[i].setText(labels[i]); choice[i].setAllCaps(false);
+            choice[i].setOnClickListener(v -> chooseInstrument(id));
+            row.addView(choice[i], new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        }
+        LinearLayout.LayoutParams rowLayout = wide(); rowLayout.setMargins(0, dp(8), 0, 0);
+        root.addView(row, rowLayout);
+
+        // The hand on the instrument: takes all remaining height.
         pad = new PlayPad(this);
         LinearLayout.LayoutParams padLayout = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1);
         padLayout.setMargins(0, dp(12), 0, dp(12));
@@ -111,10 +135,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         slider(root, "Lautstärke", 100, 70, p -> volume = p / 100f);
         meter = text("", 12); meter.setTextColor(0xffa9b7c2); root.addView(meter, wide());
 
-        setContentView(root); showPad(); handler.post(monitor); handler.post(curves);
+        setContentView(root); chooseInstrument(0); showPad(); handler.post(monitor); handler.post(curves);
     }
 
-    // Fingers on the pad = hand on the chain. One finger holds lightly,
+    // Fingers on the pad = hand on the instrument (chain, egg, tube). One finger holds lightly,
     // every further finger and a larger contact area press harder.
     private void onPadTouch(View v, MotionEvent e) {
         if (handle == 0) return;
@@ -139,6 +163,21 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (hand != before) { settings(); showPad(); }
     }
 
+    private void chooseInstrument(int id) {
+        instrument = id; title.setText(TITLES[id]);
+        for (int i = 0; i < 3; ++i) { choice[i].setAlpha(i == id ? 1f : .45f); choice[i].setTypeface(null, i == id ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL); }
+        if (id == 0) { pad.setInstrument("Drehung", 12f, "Schaben", "Klack", "HAND AUF DIE KETTE – Finger hier auflegen", "Kette gehalten"); hit.setText("Anschlag"); }
+        if (id == 1) { pad.setInstrument("Bewegung", 30f, "Rieseln", "Aufprall", "HAND UMS EI – Finger auflegen dämpft", "Ei umschlossen"); hit.setText("Antippen"); }
+        if (id == 2) { pad.setInstrument("Neigung", 12f, "Rieseln", "Landen", "UMDREHEN lässt es rieseln – Finger dämpfen", "Röhre gehalten"); hit.setText("Klopfen"); }
+        if (handle != 0) { nativeInstrument(handle, id); showStatus(); }
+    }
+
+    private void showStatus() {
+        if (instrument == 1) status.setText("Läuft · Schütteln");
+        else if (instrument == 2) status.setText("Läuft · Handy kippen oder umdrehen");
+        else status.setText(gyroRunning ? "Läuft · Drehen und Schütteln" : gyro == null ? "Läuft · nur Schütteln (kein Gyroskop im Handy)" : "Läuft · Gyroskop verweigert, nur Schütteln");
+    }
+
     private void showPad() { pad.setRunning(handle != 0); pad.setGrip(handle != 0 ? Math.min(1f, hand * handStrength) : 0); }
 
     private void settings() { if (handle != 0) nativeSettings(handle, Math.min(1f, hand * handStrength), sensitivity, volume); }
@@ -151,10 +190,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
         boolean ok = listen(linear != null ? linear : accel);
         if (!ok && linear != null && accel != null) { linear = null; ok = listen(accel); }
         if (!ok) { stop(); status.setText("Beschleunigungssensor konnte nicht gestartet werden."); return; }
-        boolean hasGyro = gyro != null && listen(gyro);
+        gyroRunning = gyro != null && listen(gyro);
+        // Egg and rain stick also need the phone's attitude (gravity).
+        if (linear != null) { if (gravitySensor == null || !listen(gravitySensor)) { if (accel != null) listen(accel); } }
+        nativeInstrument(handle, instrument);
         start.setText("Stop"); hit.setEnabled(true);
-        status.setText(hasGyro ? "Läuft · Drehen und Schütteln" : gyro == null ? "Läuft · nur Schütteln (kein Gyroskop im Handy)" : "Läuft · Gyroskop verweigert, nur Schütteln");
-        showPad();
+        showStatus(); showPad();
     }
 
     // Some phones refuse 200 Hz for some sensors: fall back to 100 Hz, then the game rate.
@@ -176,11 +217,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (handle == 0) return; float[] a = e.values;
         if (e.sensor.getType() == Sensor.TYPE_GYROSCOPE) { nativeGyro(handle, a[1]); twistNow = a[1]; twistPeak = Math.max(twistPeak, Math.abs(a[1])); return; }
         if (e.sensor.getType() == Sensor.TYPE_LINEAR_ACCELERATION) { nativeAcceleration(handle, a[0], a[1], a[2]); float j = (float) Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); accelPeak = Math.max(accelPeak, j); joltFrame = Math.max(joltFrame, j); return; }
+        if (e.sensor.getType() == Sensor.TYPE_GRAVITY) { System.arraycopy(a, 0, gravity, 0, 3); nativeGravity(handle, a[0], a[1], a[2]); return; }
         if (e.sensor.getType() == Sensor.TYPE_ACCELEROMETER) {
-            if (lastAccelTime == 0 || e.timestamp - lastAccelTime > 500000000L) { System.arraycopy(a, 0, gravity, 0, 3); lastAccelTime = e.timestamp; nativeAcceleration(handle, 0, 0, 0); return; }
+            if (lastAccelTime == 0 || e.timestamp - lastAccelTime > 500000000L) { System.arraycopy(a, 0, gravity, 0, 3); lastAccelTime = e.timestamp; nativeGravity(handle, a[0], a[1], a[2]); if (linear == null) nativeAcceleration(handle, 0, 0, 0); return; }
             double dt = Math.max(0, (e.timestamp - lastAccelTime) * 1e-9); lastAccelTime = e.timestamp;
             float k = (float) Math.exp(-dt / .25);
             for (int i = 0; i < 3; ++i) gravity[i] = k * gravity[i] + (1 - k) * a[i];
+            nativeGravity(handle, gravity[0], gravity[1], gravity[2]);
+            if (linear != null) return; // accelerometer only used for the attitude here
             float x = a[0] - gravity[0], y = a[1] - gravity[1], z = a[2] - gravity[2];
             nativeAcceleration(handle, x, y, z); float j = (float) Math.sqrt(x * x + y * y + z * z); accelPeak = Math.max(accelPeak, j); joltFrame = Math.max(joltFrame, j);
         }

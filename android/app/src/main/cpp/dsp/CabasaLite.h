@@ -22,16 +22,12 @@
 #include <cmath>
 #include <cstdint>
 
+#include "Common.h"
+
 namespace cabasa {
 
-struct Controls {
-    float ax = 0, ay = 0, az = 0; // m/s^2 without gravity; x,y across the cylinder, z along its axis
-    float twist = 0;              // rad/s, rotation of the cylinder relative to the hand
-    float pressure = .3f;         // 0..1, hand pressure on the chain
-    float volume = .7f;           // 0..1
-};
-
-struct Stereo { float left = 0, right = 0; };
+// Uses Controls: ax, ay across the cylinder and az along its axis (m/s^2, no gravity),
+// twist (rad/s, cylinder relative to the hand), pressure (hand on the chain), volume.
 
 class CabasaLite {
 public:

@@ -1,5 +1,7 @@
 #pragma once
 #include "dsp/CabasaLite.h"
+#include "dsp/EggShaker.h"
+#include "dsp/RainStick.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -21,19 +23,32 @@ struct ScopedFlushDenormals {
 #endif
 };
 
-// Phone sensors in device coordinates -> instrument frame.
-// The long phone axis (device Y) is the cylinder axis.
-struct MobileInput { float ax = 0, ay = 0, az = 0, gyroY = 0, pressure = .3f, sensitivity = 1.f, volume = .7f; };
+// Phone sensors in device coordinates. Linear acceleration (a*, no gravity),
+// gravity as read by the accelerometer (g*, points up), gyroscope around the
+// long phone axis. The long phone axis (device Y) is the instrument's axis.
+struct MobileInput { float ax = 0, ay = 0, az = 0, gx = 0, gy = 0, gz = 0, gyroY = 0, pressure = .3f, sensitivity = 1.f, volume = .7f; };
+
+enum Instrument { Cabasa = 0, Egg = 1, Rain = 2, InstrumentCount = 3 };
 
 class MobileDsp {
 public:
     static constexpr float deadZone = 3.f; // m/s^2
     static float twistGate(float gyro) noexcept { const float q = gyro / 4.f; return 1.f / (1.f + q * q); }
 
-    bool prepare(double fs) noexcept { ready = synth.prepare(fs); return ready; }
+    bool prepare(double fs) noexcept {
+        ready = synth.prepare(fs) && egg.prepare(fs) && rain.prepare(fs);
+        fadeStep = 1.f / (.015f * float(fs)); fade = 1; active = requested = Cabasa;
+        return ready;
+    }
+
+    // Switch instruments with a 15 ms fade out and in.
+    void setInstrument(int id) noexcept { if (id >= 0 && id < InstrumentCount) requested = id; }
+    int instrument() const noexcept { return active; }
 
     void strike(float velocity) noexcept {
         if (!ready) return;
+        if (active == Egg) { egg.strike(velocity); return; }
+        if (active == Rain) { rain.strike(velocity); return; }
         strikes = (strikes + 1) % 8;
         synth.strike(velocity, 1.9f + .55f * strikes); // vary the hit direction a little
     }
@@ -55,19 +70,38 @@ public:
         return c;
     }
 
+    // Egg and rain stick feel the phone as it is: linear acceleration plus gravity.
+    static cabasa::Controls deviceControls(const MobileInput& m) noexcept {
+        cabasa::Controls c;
+        c.ax = m.ax * m.sensitivity; c.ay = m.ay * m.sensitivity; c.az = m.az * m.sensitivity;
+        c.gx = m.gx; c.gy = m.gy; c.gz = m.gz;
+        c.twist = m.gyroY; c.pressure = m.pressure; c.volume = m.volume;
+        return c;
+    }
+
     void render(float* out, int frames, int channels, const MobileInput& m) noexcept {
         ScopedFlushDenormals noDenormals;
-        const auto c = controls(m);
+        const auto c = controls(m), d = deviceControls(m);
         for (int i = 0; i < frames; ++i) {
-            const auto f = ready ? synth.process(c) : cabasa::Stereo{};
-            const float l = limit(f.left), r = limit(f.right);
+            if (requested != active) { fade -= fadeStep; if (fade <= 0) { fade = 0; active = requested; } }
+            else if (fade < 1) fade = std::min(1.f, fade + fadeStep);
+            cabasa::Stereo f{};
+            if (ready) f = active == Egg ? egg.process(d) : active == Rain ? rain.process(d) : synth.process(c);
+            const float l = limit(fade * f.left), r = limit(fade * f.right);
             if (channels == 1) out[i] = .5f * (l + r);
             else { out[2 * i] = l; out[2 * i + 1] = r; }
         }
     }
 
-    bool idle() const noexcept { return synth.idle(); }
-    void takeMeters(float& scrape, float& slap) noexcept { synth.takeMeters(scrape, slap); }
+    bool idle() const noexcept { return active == Egg ? egg.idle() : active == Rain ? rain.idle() : synth.idle(); }
+    // Two activities and a signed motion signal of the active instrument, maxima since last call:
+    // cabasa: scrape, clack, twist (rad/s) · egg: rolling, impacts, strongest acceleration (m/s^2) ·
+    // rain stick: pebbles moving, pebbles landing, acceleration along the tube (m/s^2)
+    void takeMeters(float& a, float& b, float& motion, const MobileInput& m) noexcept {
+        if (active == Egg) { egg.takeMeters(a, b, motion); return; }
+        if (active == Rain) { rain.takeMeters(a, b, motion); return; }
+        synth.takeMeters(a, b); motion = controls(m).twist;
+    }
 
     // Linear up to 0.5, then a soft knee that never exceeds 0.95.
     static float limit(float x) noexcept {
@@ -79,6 +113,9 @@ public:
 
 private:
     cabasa::CabasaLite synth{};
+    cabasa::EggShaker egg{};
+    cabasa::RainStick rain{};
     bool ready = false;
-    int strikes = 0;
+    int strikes = 0, active = Cabasa, requested = Cabasa;
+    float fade = 1, fadeStep = .001f;
 };

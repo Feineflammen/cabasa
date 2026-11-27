@@ -52,6 +52,33 @@ int main() {
     for (int b = 0; b < 100; ++b) d.render(out.data(), block, 1, mute);
     for (int i = 0; i < block; ++i) if (std::abs(out[i]) > 1e-5f) return fail("volume fade");
 
+    // 6. Egg shaker and rain stick: silent at rest (upright, gravity only), audible when played.
+    for (int id : {int(Egg), int(Rain)}) {
+        MobileDsp e; e.prepare(fs); e.setInstrument(id);
+        MobileInput still; still.gy = 9.81f; still.pressure = 0;
+        for (int b = 0; b < fs / block; ++b) { e.render(out.data(), block, 2, still); for (float x : out) if (x != 0) return fail(id == Egg ? "egg silent at rest" : "rain silent at rest"); }
+        double played = 0;
+        for (int b = 0; b < 2 * fs / block; ++b) {
+            const float t = float(b * block) / fs; MobileInput p = still;
+            if (id == Egg) p.ax = 25 * std::sin(6.2831853f * 5 * t);
+            else { const float a = std::min(1.f, t / .4f) * 3.14159265f; p.gy = 9.81f * std::cos(a); p.gz = 9.81f * std::sin(a); } // turn over
+            e.render(out.data(), block, 2, p);
+            for (float x : out) { if (!std::isfinite(x) || std::abs(x) > .951f) return fail("egg/rain finite and limited"); played += x * x; }
+        }
+        if (std::sqrt(played / (2.0 * fs * 2)) < 1e-3) return fail(id == Egg ? "egg audible" : "rain audible");
+        if (id == Rain) { // the rain runs out on its own
+            MobileInput over = still; over.gy = -9.81f; bool silent = false;
+            for (int b = 0; b < 20 * fs / block && !silent; ++b) { e.render(out.data(), block, 2, over); silent = e.idle(); }
+            if (!silent) return fail("rain ends within 20 s");
+        }
+    }
+
+    // 7. Switching instruments (15 ms fade) completes and stays finite.
+    MobileDsp sw; sw.prepare(fs); MobileInput play; play.gyroY = 8; play.pressure = .5f;
+    for (int b = 0; b < 400; ++b) { if (b == 200) sw.setInstrument(Egg); sw.render(out.data(), block, 1, play); for (int i = 0; i < block; ++i) if (!std::isfinite(out[i])) return fail("switch finite"); }
+    if (sw.instrument() != Egg) return fail("instrument switch");
+
+    std::printf("PASS egg + rain stick (silent at rest, audible, rain runs out), instrument switch; ");
     std::printf("PASS mapping, dead zone, twist gate, silence at rest, played output (RMS %.1f dBFS, peak %.2f), strike, volume fade, mono; load %.2f %%\n",
                 20 * std::log10(rms), peak, 100 * busy / 3);
     return 0;

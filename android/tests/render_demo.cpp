@@ -3,6 +3,8 @@
 // Usage: ./render_demo <twist|phone|loose|shake|strike|mixed|rest> out.wav [seconds]
 // Prints the realtime load (CPU time per second of audio).
 #include "dsp/CabasaLite.h"
+#include "dsp/EggShaker.h"
+#include "dsp/RainStick.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -19,6 +21,9 @@ int main(int argc, char** argv) {
     const std::string mode = argv[1];
     const int fs = 48000; const float seconds = argc > 3 ? std::stof(argv[3]) : 4.5f; const int n = int(fs * seconds);
     cabasa::CabasaLite engine; if (!engine.prepare(fs)) return 2;
+    cabasa::EggShaker egg; egg.prepare(fs);
+    cabasa::RainStick rain; rain.prepare(fs);
+    const bool isEgg = mode.rfind("egg", 0) == 0, isRain = mode.rfind("rain", 0) == 0;
     cabasa::Controls c; std::vector<int16_t> pcm(2 * size_t(n));
     // Rhythm of the reference recording: eighth + two sixteenths in 2/4, ~100 bpm.
     const float beat = .6f, strokes[3] = {0.f, .3f, .45f};
@@ -55,9 +60,20 @@ int main(int argc, char** argv) {
             c.ax += 6.f * std::exp(-std::pow(std::fmod(t * 2 * w, 1.f) * 12.f, 2.f)) * on; // jolt at each reversal
             if (mode == "phonenogyro") c.twist = 0;
         }
-        if (mode == "strike" && i % (fs / 2) == fs / 10) { ++strokeCount; engine.strike(.5f + .1f * (strokeCount % 5), .7f * strokeCount); }
+        if (!isEgg && !isRain && mode == "strike" && i % (fs / 2) == fs / 10) { ++strokeCount; engine.strike(.5f + .1f * (strokeCount % 5), .7f * strokeCount); }
+        if (isEgg || isRain) { c = {}; c.gy = 9.81f; c.volume = .7f; } // phone upright
+        if (isEgg && mode != "eggrest") { // shake rhythm: eighth + two sixteenths, along the device X axis
+            c.pressure = mode == "eggcupped" ? .7f : 0.f;
+            const float bar = std::floor(t / 1.2f) * 1.2f, starts[6] = {0.f, .3f, .45f, .6f, .9f, 1.05f};
+            for (float st : starts) c.ax += 28.f * std::sin(6.2831853f * (t - bar - st - .05f) / .15f) * bump(t, bar + st + .05f, .15f) / std::max(.2f, bump(t, bar + st + .05f, .15f) + .2f);
+        }
+        if (isRain && mode != "rainrest") { // turn the tube over at 0.5 s, back again at 9 s
+            const float a = std::clamp((t - .5f) / .4f, 0.f, 1.f) - std::clamp((t - 9.f) / .4f, 0.f, 1.f);
+            const float angle = 3.14159265f * a;
+            c.gy = 9.81f * std::cos(angle); c.gz = 9.81f * std::sin(angle);
+        }
         const auto t0 = std::chrono::steady_clock::now();
-        const auto y = engine.process(c);
+        const auto y = isEgg ? egg.process(c) : isRain ? rain.process(c) : engine.process(c);
         busy += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         pcm[2 * size_t(i)] = int16_t(std::lround(std::clamp(y.left, -1.f, 1.f) * 32767));
         pcm[2 * size_t(i) + 1] = int16_t(std::lround(std::clamp(y.right, -1.f, 1.f) * 32767));

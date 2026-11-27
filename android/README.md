@@ -1,10 +1,26 @@
-# Cabasa Android 0.7 – lightweight model
+# Percussion Android 0.8 – cabasa, egg shaker, rain stick
 
-A playable cabasa for Android phones. No samples, no network: the sound is computed live from the phone's motion sensors.
+Three playable shakers for Android phones: cabasa, egg shaker and rain stick. No samples, no network: the sound is computed live from the phone's motion sensors.
+
+## Instruments
+
+| | play by | hand on the pad | engine |
+|---|---|---|---|
+| Cabasa | twisting the phone around its long axis | holds the bead chain: full scrape | `dsp/CabasaLite.h` |
+| Shaker-Ei (egg) | shaking | cups the egg: quieter, darker | `dsp/EggShaker.h` |
+| Regenmacher (rain stick) | tilting / turning the phone over | damps the tube | `dsp/RainStick.h` |
+
+**Egg shaker:** four grain clouds inside a 38 x 26 mm ellipsoidal shell, moved by acceleration and gravity. Impacts on the shell give dense bursts, grains pressed against the wall roll (hiss), loose grains rattle in flight; a bright plastic-shell filter (centroid ~6.8 kHz in the test render). At rest the grains lie at the bottom: silent.
+
+**Rain stick:** 300 pebbles in 64 parcels along a 90 cm tube with pins. Gravity along the tube moves them at a terminal speed of ~15 cm/s (each parcel 0.6–1.4x), so turning the phone over gives about 6–8 s of rain that thins out; landing on the pile clatters, shaking or knocking makes all pebbles jump. Pebble size varies (a few loud ones). Woody tube filter.
+
+Both are tuned by plausibility, not against reference recordings. Switching instruments fades over 15 ms. The phone's attitude comes from Android's gravity sensor (or a low-passed accelerometer).
+
+
 
 **Download (debug APK, built by CI):** https://github.com/Feineflammen/cabasa/raw/android-ci/apk/cabasa-debug.apk
 
-## Playing – like holding a real cabasa
+## Playing the cabasa – like holding a real one
 
 - **One hand** holds the phone upright like the handle and twists it back and forth around its long axis.
 - **The other hand** rests its fingers on the large pad: that is the hand on the bead chain. The chain is held while the cylinder turns underneath it, which gives the full scraping sound. Without fingers on the pad the loose chain mostly turns along and only rustles softly.

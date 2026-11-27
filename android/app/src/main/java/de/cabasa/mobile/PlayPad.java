@@ -10,13 +10,15 @@ import android.view.View;
 // The large touch area ("hand on the chain") that also draws live curves of
 // the last four seconds, so a screenshot shows what the sensors and the
 // engine were doing:
-//   upper band: twist (rad/s, signed) and raw jolt from the sensor (m/s^2)
-//   lower band: scrape activity, clack (slap) activity and output peak
+//   upper band: the instrument's motion signal (signed) and raw jolt (m/s^2)
+//   lower band: the instrument's two activities and the output peak
 final class PlayPad extends View {
     static final int N = 120; // 30 frames per second x 4 s
     private static final int TWIST = 0, JOLT = 1, SCRAPE = 2, CLACK = 3, OUT = 4;
     private static final int[] COLORS = {0xff3fe0c5, 0xffffa94d, 0xff6ab0ff, 0xffff5c5c, 0xffe8eef2};
-    private static final String[] NAMES = {"Drehung", "Stoß", "Schaben", "Klack", "Ausgang"};
+    private String[] names = {"Drehung", "Stoß", "Schaben", "Klack", "Ausgang"};
+    private float motionScale = 12f;
+    private String idleTitle = "HAND AUF DIE KETTE – Finger hier auflegen", heldTitle = "Kette gehalten";
     private final float[][] data = new float[5][N];
     private int head = 0;
     private float grip = 0, density;
@@ -35,6 +37,11 @@ final class PlayPad extends View {
 
     void setRunning(boolean on) { running = on; if (!on) for (float[] d : data) java.util.Arrays.fill(d, 0); invalidate(); }
     void setGrip(float g) { grip = g; invalidate(); }
+    // Labels and scale of the signed motion curve for the chosen instrument.
+    void setInstrument(String motion, float scale, String activityA, String activityB, String idle, String held) {
+        names = new String[]{motion, "Stoß", activityA, activityB, "Ausgang"}; motionScale = scale; idleTitle = idle; heldTitle = held;
+        for (float[] d : data) java.util.Arrays.fill(d, 0); invalidate();
+    }
 
     void push(float twist, float jolt, float scrape, float clack, float out) {
         data[TWIST][head] = twist; data[JOLT][head] = jolt; data[SCRAPE][head] = scrape; data[CLACK][head] = clack; data[OUT][head] = out;
@@ -70,11 +77,11 @@ final class PlayPad extends View {
         box.inset(density, density); c.drawRoundRect(box, r, r, fill);
 
         label.setTextAlign(Paint.Align.CENTER); label.setTextSize(16 * density);
-        final String title = !running ? "Erst oben auf Start tippen" : grip > 0 ? "Kette gehalten · " + Math.round(100 * grip) + " %" : "HAND AUF DIE KETTE – Finger hier auflegen";
+        final String title = !running ? "Erst oben auf Start tippen" : grip > 0 ? heldTitle + " · " + Math.round(100 * grip) + " %" : idleTitle;
         c.drawText(title, w / 2, 30 * density, label);
         label.setTextSize(12 * density); label.setTextAlign(Paint.Align.LEFT);
         float lx = 16 * density;
-        for (int i = 0; i < 5; ++i) { label.setColor(COLORS[i]); c.drawText(NAMES[i], lx, 52 * density, label); lx += label.measureText(NAMES[i]) + 14 * density; }
+        for (int i = 0; i < 5; ++i) { label.setColor(COLORS[i]); c.drawText(names[i], lx, 52 * density, label); lx += label.measureText(names[i]) + 14 * density; }
         label.setColor(0xffe8eef2);
         if (!running) return;
 
@@ -84,7 +91,7 @@ final class PlayPad extends View {
         final float dz = mid - 4 * density - (3f / 20f) * (mid - 4 * density - top1);
         c.drawLine(16 * density, dz, w - 16 * density, dz, guide);
         trace(c, JOLT, top1, mid - 4 * density, 20f, false, false);
-        trace(c, TWIST, top1, mid - 4 * density, 12f, true, false);
+        trace(c, TWIST, top1, mid - 4 * density, motionScale, true, false);
         // lower band: activities (square-root scale) and output peak
         c.drawLine(16 * density, mid + 4 * density, w - 16 * density, mid + 4 * density, guide);
         trace(c, SCRAPE, mid + 8 * density, bottom2, 8f, false, true);
