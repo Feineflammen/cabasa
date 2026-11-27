@@ -1,4 +1,4 @@
-# Cabasa Android 0.6 – lightweight model
+# Cabasa Android 0.7 – lightweight model
 
 A playable cabasa for Android phones. No samples, no network: the sound is computed live from the phone's motion sensors.
 
@@ -37,7 +37,7 @@ The reference values of the real recording come from an earlier analysis; motion
 
 ## Audio and sensors
 
-AAudio float stream, low-latency shared mode; the buffer grows by one burst after each underrun (max 40 ms). Denormals are flushed to zero in the callback, output passes a soft limiter (linear up to 0.5, never above 0.95). Sensors are requested at 200 Hz and smoothed over 8 ms. Phone X → cylinder X, phone −Z → cylinder Y, phone Y → cylinder axis, gyroscope Y → twist.
+AAudio float stream, low-latency shared mode; the buffer grows by one burst after each underrun (max 40 ms). Denormals are flushed to zero in the callback, output passes a soft limiter (linear up to 0.5, never above 0.95). Sensors are requested at 200 Hz (HIGH_SAMPLING_RATE_SENSORS), falling back to 100 Hz and the game rate if a phone refuses; they are smoothed over 8 ms. While the phone is twisted, accelerations are attenuated (factor 1/(1+(ω/4)²)), because twisting jolts the phone by up to ~10 m/s² and a twisted cabasa scrapes rather than clacks. Phone X → cylinder X, phone −Z → cylinder Y, phone Y → cylinder axis, gyroscope Y → twist.
 
 The screen shows sample rate, callback load (last and maximum), underruns ("Aussetzer"), buffer and output level.
 

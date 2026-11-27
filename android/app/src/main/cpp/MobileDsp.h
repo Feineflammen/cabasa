@@ -28,6 +28,7 @@ struct MobileInput { float ax = 0, ay = 0, az = 0, gyroY = 0, pressure = .3f, se
 class MobileDsp {
 public:
     static constexpr float deadZone = 3.f; // m/s^2
+    static float twistGate(float gyro) noexcept { const float q = gyro / 4.f; return 1.f / (1.f + q * q); }
 
     bool prepare(double fs) noexcept { ready = synth.prepare(fs); return ready; }
 
@@ -42,7 +43,9 @@ public:
         // Soft dead zone: twisting the phone leaks a few m/s^2 of gravity into the
         // "linear" acceleration (sensor fusion lag) and would rattle a loose chain.
         const float mag = std::sqrt(m.ax * m.ax + m.ay * m.ay + m.az * m.az);
-        const float keep = mag > deadZone ? (mag - deadZone) / mag : 0.f;
+        // While the phone is twisted, the hand's own jolts (measured up to ~10 m/s^2)
+        // must not rattle the chain: a twisted cabasa scrapes, it does not clack.
+        const float keep = (mag > deadZone ? (mag - deadZone) / mag : 0.f) * twistGate(m.gyroY);
         c.ax = m.ax * keep * m.sensitivity;
         c.ay = -m.az * keep * m.sensitivity;
         c.az = m.ay * keep * m.sensitivity;

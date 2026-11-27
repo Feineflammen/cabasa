@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- allows motion sensors at 200 Hz on Android 12+ (normal permission, granted at install) -->
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="true" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <application android:label="Cabasa" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">

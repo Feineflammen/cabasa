@@ -148,13 +148,20 @@ public final class MainActivity extends Activity implements SensorEventListener 
         handle = nativeStart();
         if (handle == 0) { status.setText("Audio konnte nicht gestartet werden."); return; }
         lastAccelTime = 0; hand = 0; settings();
-        boolean ok = sensors.registerListener(this, linear != null ? linear : accel, 5000);
-        if (!ok && linear != null && accel != null) { linear = null; ok = sensors.registerListener(this, accel, 5000); }
+        boolean ok = listen(linear != null ? linear : accel);
+        if (!ok && linear != null && accel != null) { linear = null; ok = listen(accel); }
         if (!ok) { stop(); status.setText("Beschleunigungssensor konnte nicht gestartet werden."); return; }
-        boolean hasGyro = gyro != null && sensors.registerListener(this, gyro, 5000);
+        boolean hasGyro = gyro != null && listen(gyro);
         start.setText("Stop"); hit.setEnabled(true);
-        status.setText(hasGyro ? "Läuft · Drehen und Schütteln" : "Läuft · nur Schütteln (kein Gyroskop)");
+        status.setText(hasGyro ? "Läuft · Drehen und Schütteln" : gyro == null ? "Läuft · nur Schütteln (kein Gyroskop im Handy)" : "Läuft · Gyroskop verweigert, nur Schütteln");
         showPad();
+    }
+
+    // Some phones refuse 200 Hz for some sensors: fall back to 100 Hz, then the game rate.
+    private boolean listen(Sensor sensor) {
+        for (int period : new int[]{5000, 10000, SensorManager.SENSOR_DELAY_GAME})
+            try { if (sensors.registerListener(this, sensor, period)) return true; } catch (SecurityException ignored) {}
+        return false;
     }
 
     private void stop() {
