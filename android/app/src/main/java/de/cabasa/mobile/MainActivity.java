@@ -37,7 +37,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private final Runnable monitor=new Runnable(){public void run(){
         if(handle!=0){int[] s=nativeStats(handle);
             if(s[3]!=0){stop();status.setText("Audioverbindung unterbrochen ("+s[3]+"). Bitte neu starten.");}
-            else meter.setText(s[0]+" Hz   |   Last: "+s[1]+" % (max "+s[5]+" %)\nAudio-XRuns: "+s[2]+"   |   Puffer: "+s[6]+" ms   |   Peak: "+s[4]/10+" %");
+            else meter.setText(s[0]+" Hz   |   Last: "+s[1]+" % (max "+s[5]+" %)\nAudio-XRuns: "+s[2]+"   |   Puffer: "+s[6]+" ms   |   Peak: "+s[4]/10+" %\nKern: "+s[7]+"   |   schnelle Kerne: "+(s[8]>0?s[8]+" gebunden":s[8]==0?"unbekannt":"Fehler "+(-s[8])));
         }
         handler.postDelayed(this,300);
     }};
