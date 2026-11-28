@@ -1,4 +1,4 @@
-# Percussion Android 0.13 – cabasa, egg shaker, rain stick
+# Percussion Android 0.14 – cabasa, egg shaker, rain stick
 
 Three playable shakers for Android phones: cabasa, egg shaker and rain stick. No samples, no network: the sound is computed live from the phone's motion sensors.
 
@@ -21,6 +21,8 @@ Both are tuned by plausibility, not against reference recordings. Switching inst
 
 
 **Download (debug APK, built by CI):** https://github.com/Feineflammen/cabasa/raw/android-ci/apk/cabasa-debug.apk
+
+The **Info** button shows the version and links to [feineflammen.de](https://feineflammen.de).
 
 ## Playing the cabasa – like holding a real one
 

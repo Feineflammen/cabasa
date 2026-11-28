@@ -107,6 +107,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         LinearLayout titles = new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL);
         title = text("CABASA", 26); titles.addView(title); status = text("Bereit", 13); titles.addView(status);
         top.addView(titles, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Button info = new Button(this); info.setText("Info"); info.setAllCaps(false); info.setOnClickListener(v -> showInfo()); top.addView(info);
         start = new Button(this); start.setText("Start"); top.addView(start);
         start.setOnClickListener(v -> { if (handle == 0) start(); else stop(); });
         root.addView(top, wide());
@@ -169,6 +170,21 @@ public final class MainActivity extends Activity implements SensorEventListener 
         hand = Math.min(1f, .4f + .18f * (fingers - 1) + .35f * Math.max(0f, Math.min(1f, (widest - 30f) / 60f)));
         if (action == MotionEvent.ACTION_DOWN && before == 0) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         if (hand != before) { settings(); showPad(); }
+    }
+
+    // Short info with a link to feineflammen.de.
+    private void showInfo() {
+        String version = "";
+        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Shaker " + version)
+                .setMessage("Cabasa, Shaker-Ei und Regenmacher – live aus den Bewegungssensoren deines Handys berechnet, ganz ohne Samples.\n\nEin Experiment von Feine Flammen.")
+                .setPositiveButton("feineflammen.de", (d, w) -> {
+                    try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://feineflammen.de"))); }
+                    catch (android.content.ActivityNotFoundException e) { status.setText("Kein Browser gefunden: feineflammen.de"); }
+                })
+                .setNegativeButton("Schließen", null)
+                .show();
     }
 
     private void chooseInstrument(int id) {
