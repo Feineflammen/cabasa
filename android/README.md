@@ -1,4 +1,4 @@
-# Percussion Android 0.12 – cabasa, egg shaker, rain stick
+# Percussion Android 0.13 – cabasa, egg shaker, rain stick
 
 Three playable shakers for Android phones: cabasa, egg shaker and rain stick. No samples, no network: the sound is computed live from the phone's motion sensors.
 
@@ -14,7 +14,7 @@ Three playable shakers for Android phones: cabasa, egg shaker and rain stick. No
 
 **Rain stick:** ~120 seeds in 64 parcels along a 90 cm tube with pins. When the tube is turned over, the parcels slip out of the pile one after another (every ~70 ms) and fall through the pins at ~20 cm/s (each parcel 0.6–1.4x): the rain swells over 3–4 s, trickles and runs out after about 8–10 s, with at most ~1500–2000 seed hits per second. Each hit is a short rounded tick of a seed on a wooden pin (resonances at 3.1 and 5.3 kHz, centroid ~4.2 kHz), so single seeds stay audible as drops. History: 0.8 (4500 hits/s, sharp) crackled like a Geiger counter in a contaminated basement, 0.9 (~20000 hits/s) rushed like a monsoon, 0.10 (~5000 hits/s) was still too dense. Landing and shaking patter softly.
 
-**Pictures:** the instrument pictures (`app/src/main/res/drawable-nodpi/instrument_*.webp`, generated images supplied by the project owner) are shown on the selector buttons and in the play pad: clearly while stopped, dimmed behind the curves while playing. Backgrounds were removed with `tools/cutout.py` (border-connected light, low-saturation pixels become transparent, shadows stay as a faint dark shade; `python3 tools/cutout.py in.png out.webp 640 [tinted-shadow-saturation]`). The launcher icon is the cabasa on a dark circle.
+**Pictures:** the instrument pictures (`app/src/main/res/drawable-nodpi/instrument_*.webp`, generated images supplied by the project owner) are shown on the selector buttons and in the play pad: clearly while stopped, dimmed behind the curves while playing. Backgrounds were removed with `tools/cutout.py` (border-connected light, low-saturation pixels become transparent, shadows stay as a faint dark shade; `python3 tools/cutout.py in.png out.webp 640 [tinted-shadow-saturation]`). The launcher icon is the project owner's generated artwork (egg with cabasa chain and dot pattern) as an adaptive icon (`res/mipmap-anydpi-v26/ic_launcher.xml`): the artwork inside its neon frame fills the 72 dp viewport, so every launcher shape (circle, squircle, ...) shows the whole egg; a rounded-square PNG of the full artwork is the fallback.
 
 Both are tuned by plausibility, not against reference recordings. Switching instruments fades over 15 ms. The phone's attitude comes from Android's gravity sensor (or a low-passed accelerometer).
 
