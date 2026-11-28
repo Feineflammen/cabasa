@@ -41,6 +41,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private final Button[] choice = new Button[3];
     private TextView title;
     private static final String[] TITLES = {"CABASA", "SHAKER-EI", "REGENMACHER"};
+    private static final int[] PICTURES = {R.drawable.instrument_cabasa, R.drawable.instrument_egg, R.drawable.instrument_rainstick};
+    private final android.graphics.Bitmap[] pictures = new android.graphics.Bitmap[3];
     private long handle = 0, lastAccelTime = 0;
     private final float[] gravity = new float[3];
     private float hand = 0, handStrength = 1f, sensitivity = 1f, volume = .7f, twistNow = 0, twistPeak = 0, accelPeak = 0;
@@ -113,7 +115,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         final String[] labels = {"Cabasa", "Shaker-Ei", "Regenmacher"};
         for (int i = 0; i < 3; ++i) {
+            pictures[i] = android.graphics.BitmapFactory.decodeResource(getResources(), PICTURES[i]);
             final int id = i; choice[i] = new Button(this); choice[i].setText(labels[i]); choice[i].setAllCaps(false);
+            if (pictures[i] != null) { // small picture above the name
+                android.graphics.drawable.BitmapDrawable icon = new android.graphics.drawable.BitmapDrawable(getResources(), pictures[i]);
+                final int ih = dp(40), iw = Math.max(1, Math.round(ih * pictures[i].getWidth() / (float) pictures[i].getHeight()));
+                icon.setBounds(0, 0, iw, ih); choice[i].setCompoundDrawables(null, icon, null, null); choice[i].setCompoundDrawablePadding(dp(4));
+            }
             choice[i].setOnClickListener(v -> chooseInstrument(id));
             row.addView(choice[i], new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         }
@@ -166,9 +174,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void chooseInstrument(int id) {
         instrument = id; title.setText(TITLES[id]);
         for (int i = 0; i < 3; ++i) { choice[i].setAlpha(i == id ? 1f : .45f); choice[i].setTypeface(null, i == id ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL); }
-        if (id == 0) { pad.setInstrument("Drehung", 12f, "Schaben", "Klack", "HAND AUF DIE KETTE – Finger hier auflegen", "Kette gehalten"); hit.setText("Anschlag"); }
-        if (id == 1) { pad.setInstrument("Bewegung", 30f, "Rieseln", "Aufprall", "HAND UMS EI – Finger auflegen dämpft", "Ei umschlossen"); hit.setText("Antippen"); }
-        if (id == 2) { pad.setInstrument("Neigung", 12f, "Rieseln", "Landen", "UMDREHEN lässt es rieseln – Finger dämpfen", "Röhre gehalten"); hit.setText("Klopfen"); }
+        if (id == 0) { pad.setInstrument("Drehung", 12f, "Schaben", "Klack", "HAND AUF DIE KETTE – Finger hier auflegen", "Kette gehalten", pictures[0]); hit.setText("Anschlag"); }
+        if (id == 1) { pad.setInstrument("Bewegung", 30f, "Rieseln", "Aufprall", "HAND UMS EI – Finger auflegen dämpft", "Ei umschlossen", pictures[1]); hit.setText("Antippen"); }
+        if (id == 2) { pad.setInstrument("Neigung", 12f, "Rieseln", "Landen", "UMDREHEN lässt es rieseln – Finger dämpfen", "Röhre gehalten", pictures[2]); hit.setText("Klopfen"); }
         if (handle != 0) { nativeInstrument(handle, id); showStatus(); }
     }
 

@@ -1,6 +1,7 @@
 package de.cabasa.mobile;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -25,7 +26,9 @@ final class PlayPad extends View {
     private boolean running = false;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG), label = new Paint(Paint.ANTI_ALIAS_FLAG), guide = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
-    private final RectF box = new RectF();
+    private final RectF box = new RectF(), picture = new RectF();
+    private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private Bitmap image;
 
     PlayPad(Context context) {
         super(context);
@@ -38,8 +41,8 @@ final class PlayPad extends View {
     void setRunning(boolean on) { running = on; if (!on) for (float[] d : data) java.util.Arrays.fill(d, 0); invalidate(); }
     void setGrip(float g) { grip = g; invalidate(); }
     // Labels and scale of the signed motion curve for the chosen instrument.
-    void setInstrument(String motion, float scale, String activityA, String activityB, String idle, String held) {
-        names = new String[]{motion, "Stoß", activityA, activityB, "Ausgang"}; motionScale = scale; idleTitle = idle; heldTitle = held;
+    void setInstrument(String motion, float scale, String activityA, String activityB, String idle, String held, Bitmap picture) {
+        names = new String[]{motion, "Stoß", activityA, activityB, "Ausgang"}; motionScale = scale; idleTitle = idle; heldTitle = held; image = picture;
         for (float[] d : data) java.util.Arrays.fill(d, 0); invalidate();
     }
 
@@ -75,6 +78,17 @@ final class PlayPad extends View {
         c.drawRoundRect(box, r, r, fill);
         fill.setStyle(Paint.Style.STROKE); fill.setStrokeWidth(2 * density); fill.setColor(0xff3fa796);
         box.inset(density, density); c.drawRoundRect(box, r, r, fill);
+
+        // The instrument itself: clearly visible while stopped, dimmed behind the curves while playing.
+        if (image != null) {
+            final float top = 64 * density, bottom = h - (running ? 34 : 16) * density, side = 20 * density;
+            final float availW = w - 2 * side, availH = (bottom - top) * (running ? .92f : .88f);
+            final float scale = Math.min(availW / image.getWidth(), availH / image.getHeight());
+            final float iw = image.getWidth() * scale, ih = image.getHeight() * scale, cy = (top + bottom) / 2;
+            picture.set((w - iw) / 2, cy - ih / 2, (w + iw) / 2, cy + ih / 2);
+            imagePaint.setAlpha(!running ? 245 : grip > 0 ? 95 : 70);
+            c.drawBitmap(image, null, picture, imagePaint);
+        }
 
         label.setTextAlign(Paint.Align.CENTER); label.setTextSize(16 * density);
         final String title = !running ? "Erst oben auf Start tippen" : grip > 0 ? heldTitle + " · " + Math.round(100 * grip) + " %" : idleTitle;
