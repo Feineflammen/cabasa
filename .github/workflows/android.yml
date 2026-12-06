@@ -22,6 +22,9 @@ jobs:
           ./render_demo twist /tmp/twist.wav 2
 
   apk:
+    # Signed release builds only from main (pull requests have no access to the secrets)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: dsp-smoke-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,28 +45,51 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build debug APK
+      - name: Release key from repository secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are missing (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
         working-directory: android
-        run: gradle assembleDebug --stacktrace
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: shaker
+        run: gradle assembleRelease --stacktrace
+
+      - name: Check signature and name the files
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee apk-signature.txt
+          # Must be signed with the fixed Shaker release key, never with a debug key
+          grep -q "certificate SHA-256 digest: c7b54365489d17cee7e21d7dcf03ca6d93166a9e30721c99c2bb6d9d8db2e95f" apk-signature.txt
+          VERSION=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" android/app/build.gradle)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp "$APK" "Shaker-$VERSION.apk"
+          cp "$APK" Shaker.apk
+          sha256sum "Shaker-$VERSION.apk" | tee "Shaker-$VERSION.apk.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: cabasa-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: shaker-apk
+          path: Shaker-*.apk
           if-no-files-found: error
 
-      # Put the APK into the branch itself, so the public repo offers a
-      # direct download link without login. Pushes made with GITHUB_TOKEN
-      # do not start a new workflow run, so this cannot loop.
-      - name: Commit APK to branch
-        if: github.event_name != 'pull_request'
+      - name: Publish release (download without login)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk apk/cabasa-debug.apk
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apk/cabasa-debug.apk
-          if git diff --cached --quiet; then echo "APK unchanged"; exit 0; fi
-          git commit -m "Update debug APK [skip ci]"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          gh release create "v${VERSION}-build${{ github.run_number }}" \
+            "Shaker-${VERSION}.apk" "Shaker-${VERSION}.apk.sha256" Shaker.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --latest \
+            --title "Shaker ${VERSION} (build ${{ github.run_number }})" \
+            --notes "Automatic build from commit $GITHUB_SHA. Signed with the fixed Shaker release key (certificate SHA-256 c7b54365…d8db2e95f), so it installs as an update over every other build signed with this key."

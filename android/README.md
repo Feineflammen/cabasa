@@ -1,4 +1,4 @@
-# Percussion Android 0.14 – cabasa, egg shaker, rain stick
+# Percussion Android 0.15 – cabasa, egg shaker, rain stick
 
 Three playable shakers for Android phones: cabasa, egg shaker and rain stick. No samples, no network: the sound is computed live from the phone's motion sensors.
 
@@ -20,7 +20,7 @@ Both are tuned by plausibility, not against reference recordings. Switching inst
 
 
 
-**Download (debug APK, built by CI):** https://github.com/Feineflammen/cabasa/raw/android-ci/apk/cabasa-debug.apk
+**Download (release APK, built by CI):** https://github.com/Feineflammen/cabasa/releases/latest/download/Shaker.apk
 
 The **Info** button shows the version and links to [feineflammen.de](https://feineflammen.de).
 
@@ -63,9 +63,20 @@ The screen shows sample rate, callback load (last and maximum), underruns ("Auss
 
 ## Build and test
 
-- CI (`.github/workflows/android.yml`) runs the host smoke test, builds the debug APK and commits it to `apk/cabasa-debug.apk` on the branch.
+- CI (`.github/workflows/android.yml`) runs the host smoke test on every push; on `main` it then builds the signed release APK and publishes it as a GitHub release (see [Signing](#signing)).
 - Local: Android Studio with JDK 17, SDK 35, NDK 27.2.12479018, CMake 3.22.1, Gradle 8.11.1.
 - Host smoke test: `c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/smoke.cpp -o smoke && ./smoke`
 - Listening renders: `c++ -std=c++17 -O2 -Iapp/src/main/cpp tests/render_demo.cpp -o render_demo && ./render_demo twist twist.wav`
 
 The debug APK is signed with a fixed, public debug key (`app/debug.keystore`, standard Android debug credentials) so new builds install over old ones. It is not a release key.
+
+## Signing
+
+Release APKs are built on every push to `main` and published under [Releases](../../../releases). They are signed with a fixed release key, so new builds install as updates over older ones. The key is not part of this repository; the workflow reads it from two repository secrets:
+
+- `ANDROID_KEYSTORE_BASE64` – the keystore file, base64-encoded
+- `ANDROID_KEYSTORE_PASSWORD` – its password (key alias `shaker`)
+
+Certificate SHA-256: `C7:B5:43:65:48:9D:17:CE:E7:E2:1D:7D:CF:03:CA:6D:93:16:6A:9E:30:72:1C:99:C2:BB:6D:9D:8D:B2:E9:5F`. The workflow fails if an APK is signed with any other key.
+
+`app/debug.keystore` holds the public standard Android debug key. It only signs local test builds; versions up to 0.14 (the old debug APKs from the `android-ci` branch) were signed with it. Moving from one of those to a release build needs one uninstall.
